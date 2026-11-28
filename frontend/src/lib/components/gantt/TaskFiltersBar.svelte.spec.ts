@@ -4,8 +4,8 @@ import type { User } from '$lib/data/tasks/repo';
 import TaskFiltersBar from './TaskFiltersBar.svelte';
 
 const users: User[] = [
-	{ id: 'user-1', name: '伊藤', updatedAt: '2026-03-01T00:00:00.000Z' },
-	{ id: 'user-2', name: '佐藤', updatedAt: '2026-03-01T00:00:00.000Z' }
+	{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' },
+	{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' }
 ];
 
 function renderFiltersBar(

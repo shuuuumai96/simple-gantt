@@ -13,10 +13,20 @@ describe('user schemas', () => {
 			name: '更新後',
 			updatedAt: '2026-03-01T00:00:00.000Z'
 		});
+		expect(
+			updateUserSchema.parse({
+				isArchived: true,
+				updatedAt: '2026-03-01T00:00:00.000Z'
+			})
+		).toEqual({
+			isArchived: true,
+			updatedAt: '2026-03-01T00:00:00.000Z'
+		});
 	});
 
 	it('should reject invalid user payloads', () => {
 		expect(() => createUserSchema.parse({ name: '' })).toThrow();
 		expect(() => updateUserSchema.parse({ updatedAt: 'invalid-date' })).toThrow();
+		expect(() => updateUserSchema.parse({ updatedAt: '2026-03-01T00:00:00.000Z' })).toThrow();
 	});
 });

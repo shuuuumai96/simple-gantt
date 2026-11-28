@@ -1,22 +1,19 @@
 import { page } from 'vitest/browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { resetTaskCacheForTest } from '$lib/data/tasks/repo';
 import Page from './+page.svelte';
 
-vi.mock('$lib/data/tasks/repo', async () => {
-	const actual =
-		await vi.importActual<typeof import('$lib/data/tasks/repo')>('$lib/data/tasks/repo');
-	return {
-		...actual,
-		tasksRepoMode: 'local' as const,
-		tasksRepo: actual.createTasksRepo('local')
-	};
-});
+const repoMocks = vi.hoisted(() => ({
+	listUserSummaries: vi.fn(async () => [])
+}));
+
+vi.mock('$lib/data/tasks/repo', () => ({
+	tasksRepo: repoMocks
+}));
 
 describe('/admin/users/+page.svelte', () => {
 	beforeEach(() => {
-		resetTaskCacheForTest();
+		vi.clearAllMocks();
 	});
 
 	it('should render user management view without gantt-back link', async () => {

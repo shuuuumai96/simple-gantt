@@ -5,9 +5,8 @@
  * 操作手順と結果適用の遷移をこのファクトリへ分離しています。
  */
 
-import type { CreateUserInput, Task, User } from '$lib/data/tasks/repo';
-import { resolve } from '$app/paths';
-import type { GanttTasksStore, ModalMode, TaskImportDraft } from './actions';
+import type { CreateUserInput, ImportTaskItem, Task, User } from '$lib/data/tasks/repo';
+import type { GanttTasksStore, ModalMode } from './actions';
 import {
 	runChangeProjectWorkflow,
 	runCommitTaskDateRangeWorkflow,
@@ -22,16 +21,22 @@ import {
 import type { TaskImportRow } from './import';
 import { handleResultByKind } from './resultHandlers';
 import {
+	applyPredecessorDateFloor,
 	createTaskFormForCreate,
+	createTaskFormForEdit,
 	toggleAssignee,
+	togglePredecessor,
 	type TaskFormInput,
 	withTaskDatePreview,
 	withoutTaskDatePreview
 } from './state';
 import type { TaskDateRange } from './types';
-import { buildTaskRestoreInput, cloneTaskForUndo, type UndoTaskUpdate } from './undo';
+import { buildTaskRestoreInput, createUndoTaskUpdate, type UndoTaskUpdate } from './undo';
 
-type GanttPageStore = Pick<GanttTasksStore, 'create' | 'load' | 'remove' | 'reorder' | 'update'>;
+type GanttPageStore = Pick<
+	GanttTasksStore,
+	'create' | 'importTasks' | 'load' | 'remove' | 'reorder' | 'update'
+>;
 
 /**
  * 取り込み保留状態です。
@@ -110,12 +115,13 @@ export type GanttPageHandlers = {
 	createMissingUsersAndContinue: () => Promise<void>;
 	reorderTasks: (sourceTaskId: string, targetTaskId: string) => Promise<void>;
 	openCreateModal: () => void;
-	openTaskEditPage: (task?: Task) => void;
+	openEditModal: (task?: Task) => void;
 	submitTask: (event: SubmitEvent) => Promise<void>;
 	deleteSelectedTask: () => Promise<void>;
 	commitTaskDateRange: (taskId: string, startDate: string, endDate: string) => Promise<void>;
 	undoLastChange: () => Promise<void>;
 	toggleFormAssignee: (userId: string) => void;
+	toggleFormPredecessor: (taskId: string) => void;
 	setTaskDatePreview: (taskId: string, startDate: string, endDate: string) => void;
 	clearTaskDatePreview: (taskId: string) => void;
 };
@@ -132,31 +138,19 @@ export function createGanttPageHandlers(params: {
 }): GanttPageHandlers {
 	const { state, deps } = params;
 
-	function toTaskEditHref(task: Task): string {
-		const path = resolve(`/tasks/${encodeURIComponent(task.id)}`);
-		return `${path}?projectId=${encodeURIComponent(task.projectId)}`;
-	}
-
 	function clearUndoAction(): void {
 		state.setUndoAction(null);
 	}
 
-	function rememberUndoAction(previousTask: Task, updatedTask: Task): void {
-		state.setUndoAction({
-			previousTask: cloneTaskForUndo(previousTask),
-			appliedUpdatedAt: updatedTask.updatedAt
-		});
-	}
-
 	async function executeTaskImport(options: {
 		projectId: string;
-		drafts: readonly TaskImportDraft[];
+		items: readonly ImportTaskItem[];
 		createdUsersCount?: number;
 	}): Promise<void> {
 		const result = await runTaskImportWorkflow({
 			store: deps.store,
 			projectId: options.projectId,
-			drafts: options.drafts,
+			items: options.items,
 			createdUsersCount: options.createdUsersCount
 		});
 		handleResultByKind(result, {
@@ -247,6 +241,8 @@ export function createGanttPageHandlers(params: {
 					projectId: snapshot.selectedProjectId,
 					file,
 					projectMembers: snapshot.projectMembers,
+					allUsers: snapshot.users,
+					existingTasks: snapshot.orderedTasks,
 					existingTaskIds: new Set(snapshot.orderedTasks.map((task) => task.id))
 				});
 				await handleResultByKind(result, {
@@ -265,7 +261,7 @@ export function createGanttPageHandlers(params: {
 					ready: async (next) => {
 						await executeTaskImport({
 							projectId: next.projectId,
-							drafts: next.drafts
+							items: next.items
 						});
 					}
 				});
@@ -293,6 +289,7 @@ export function createGanttPageHandlers(params: {
 					missingAssigneeNames: snapshot.pendingMissingAssigneeNames,
 					users: snapshot.users,
 					projectMembers: snapshot.projectMembers,
+					existingTasks: snapshot.orderedTasks,
 					existingTaskIds: new Set(snapshot.orderedTasks.map((task) => task.id)),
 					createUser: deps.createUser,
 					setProjectMembers: deps.setProjectMembers,
@@ -307,7 +304,7 @@ export function createGanttPageHandlers(params: {
 					ready: async (next) => {
 						await executeTaskImport({
 							projectId: next.projectId,
-							drafts: next.drafts,
+							items: next.items,
 							createdUsersCount: next.createdUsersCount
 						});
 					}
@@ -353,12 +350,17 @@ export function createGanttPageHandlers(params: {
 			state.setIsModalOpen(true);
 		},
 
-		openTaskEditPage(task?: Task): void {
+		openEditModal(task?: Task): void {
 			const target = task ?? state.read().selectedTask;
-			if (!target || !deps.isBrowser()) {
+			if (!target) {
 				return;
 			}
-			window.location.href = toTaskEditHref(target);
+			state.setSelectedTaskId(target.id);
+			state.setModalMode('edit');
+			state.setEditingTaskId(target.id);
+			state.setTaskForm(createTaskFormForEdit(target));
+			state.setFormError('');
+			state.setIsModalOpen(true);
 		},
 
 		async submitTask(event: SubmitEvent): Promise<void> {
@@ -378,7 +380,8 @@ export function createGanttPageHandlers(params: {
 					projectId: snapshot.selectedProjectId,
 					taskForm: snapshot.taskForm,
 					editingTaskId,
-					sourceTask
+					sourceTask,
+					taskById: snapshot.taskById
 				});
 				handleResultByKind(result, {
 					error: (next) => {
@@ -419,6 +422,7 @@ export function createGanttPageHandlers(params: {
 
 		async commitTaskDateRange(taskId: string, startDate: string, endDate: string): Promise<void> {
 			const snapshot = state.read();
+			const previousTasks = snapshot.orderedTasks;
 			const sourceTask = snapshot.taskById.get(taskId) ?? null;
 			clearUndoAction();
 			state.setActionError('');
@@ -438,7 +442,10 @@ export function createGanttPageHandlers(params: {
 				},
 				ok: (next) => {
 					if (sourceTask) {
-						rememberUndoAction(sourceTask, next.task);
+						const afterSnapshot = state.read();
+						state.setUndoAction(
+							createUndoTaskUpdate(previousTasks, afterSnapshot.orderedTasks, taskId, next.task)
+						);
 					}
 					state.setActionError(next.actionError);
 					state.setActionSuccess('');
@@ -449,35 +456,41 @@ export function createGanttPageHandlers(params: {
 		async undoLastChange(): Promise<void> {
 			const snapshot = state.read();
 			const undoAction = snapshot.lastUndoAction;
-			if (!undoAction) {
+			if (!undoAction || undoAction.changes.length === 0) {
 				return;
 			}
 
-			const currentTask = snapshot.taskById.get(undoAction.previousTask.id) ?? null;
-			if (!currentTask) {
-				clearUndoAction();
-				state.setActionError('元に戻す対象のタスクが見つかりません。');
-				state.setActionSuccess('');
-				return;
-			}
-			if (currentTask.updatedAt !== undoAction.appliedUpdatedAt) {
-				clearUndoAction();
-				state.setActionError('直前の変更後にタスクが更新されたため、元に戻せません。');
-				state.setActionSuccess('');
-				return;
+			for (const change of undoAction.changes) {
+				const currentTask = snapshot.taskById.get(change.previousTask.id) ?? null;
+				if (!currentTask) {
+					clearUndoAction();
+					state.setActionError('元に戻す対象のタスクが見つかりません。');
+					state.setActionSuccess('');
+					return;
+				}
+				if (currentTask.version !== change.appliedVersion) {
+					clearUndoAction();
+					state.setActionError('直前の変更後にタスクが更新されたため、元に戻せません。');
+					state.setActionSuccess('');
+					return;
+				}
 			}
 
 			state.setIsUndoing(true);
 			state.setActionError('');
 			state.setActionSuccess('');
 			try {
-				await deps.store.update(
-					undoAction.previousTask.projectId,
-					undoAction.previousTask.id,
-					buildTaskRestoreInput(undoAction.previousTask, currentTask.updatedAt)
-				);
+				for (const change of undoAction.changes) {
+					const latestVersion =
+						state.read().taskById.get(change.previousTask.id)?.version ?? change.appliedVersion;
+					await deps.store.update(
+						change.previousTask.projectId,
+						change.previousTask.id,
+						buildTaskRestoreInput(change.previousTask, latestVersion)
+					);
+				}
 				clearUndoAction();
-				state.setSelectedTaskId(undoAction.previousTask.id);
+				state.setSelectedTaskId(undoAction.changes[0].previousTask.id);
 				state.setActionSuccess('');
 			} catch (error) {
 				state.setActionError(
@@ -494,6 +507,25 @@ export function createGanttPageHandlers(params: {
 				...currentTaskForm,
 				assigneeIds: toggleAssignee(currentTaskForm.assigneeIds, userId)
 			});
+		},
+
+		toggleFormPredecessor(taskId: string): void {
+			const snapshot = state.read();
+			const currentTaskForm = snapshot.taskForm;
+			const wasSelected = currentTaskForm.predecessorTaskIds.includes(taskId);
+			const nextPredecessorTaskIds = togglePredecessor(currentTaskForm.predecessorTaskIds, taskId);
+			const nextForm: TaskFormInput = {
+				...currentTaskForm,
+				predecessorTaskIds: nextPredecessorTaskIds
+			};
+
+			if (!wasSelected) {
+				const adjustedDates = applyPredecessorDateFloor(nextForm, snapshot.taskById);
+				nextForm.startDate = adjustedDates.startDate;
+				nextForm.endDate = adjustedDates.endDate;
+			}
+
+			state.setTaskForm(nextForm);
 		},
 
 		setTaskDatePreview(taskId: string, startDate: string, endDate: string): void {

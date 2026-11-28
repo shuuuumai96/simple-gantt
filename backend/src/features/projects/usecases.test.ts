@@ -15,9 +15,7 @@ const {
 	listProjectIdsMock,
 	updateProjectSortOrderMock,
 	listProjectMembersMock,
-	listProjectMemberUserIdsMock,
-	countUsersByIdsMock,
-	countTaskAssignmentsForUsersInProjectMock,
+	countActiveUsersByIdsMock,
 	replaceProjectMembersMock
 } = vi.hoisted(() => {
 	const txMock = { tx: true };
@@ -38,9 +36,7 @@ const {
 		listProjectIdsMock: vi.fn(),
 		updateProjectSortOrderMock: vi.fn(),
 		listProjectMembersMock: vi.fn(),
-		listProjectMemberUserIdsMock: vi.fn(),
-		countUsersByIdsMock: vi.fn(),
-		countTaskAssignmentsForUsersInProjectMock: vi.fn(),
+		countActiveUsersByIdsMock: vi.fn(),
 		replaceProjectMembersMock: vi.fn()
 	};
 });
@@ -62,9 +58,7 @@ vi.mock('./repository', () => ({
 	listProjectIds: listProjectIdsMock,
 	updateProjectSortOrder: updateProjectSortOrderMock,
 	listProjectMembers: listProjectMembersMock,
-	listProjectMemberUserIds: listProjectMemberUserIdsMock,
-	countUsersByIds: countUsersByIdsMock,
-	countTaskAssignmentsForUsersInProject: countTaskAssignmentsForUsersInProjectMock,
+	countActiveUsersByIds: countActiveUsersByIdsMock,
 	replaceProjectMembers: replaceProjectMembersMock
 }));
 
@@ -133,6 +127,7 @@ describe('projects usecases', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			}
 		]);
@@ -141,6 +136,7 @@ describe('projects usecases', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			}
 		]);
@@ -284,7 +280,10 @@ describe('projects usecases', () => {
 	});
 
 	it('reorderProjectsUseCase should reject when ids count does not match', async () => {
-		listProjectIdsMock.mockResolvedValueOnce(['project-1', 'project-2']);
+		listProjectsMock.mockResolvedValueOnce([
+			{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
+			{ id: 'project-2', name: 'B', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
+		]);
 
 		await expect(reorderProjectsUseCase(['project-1'])).rejects.toBeInstanceOf(
 			ProjectModelValidationError
@@ -293,7 +292,10 @@ describe('projects usecases', () => {
 	});
 
 	it('reorderProjectsUseCase should reject when id is missing', async () => {
-		listProjectIdsMock.mockResolvedValueOnce(['project-1', 'project-2']);
+		listProjectsMock.mockResolvedValueOnce([
+			{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
+			{ id: 'project-2', name: 'B', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
+		]);
 
 		await expect(reorderProjectsUseCase(['project-1', 'project-3'])).rejects.toBeInstanceOf(
 			ProjectModelValidationError
@@ -301,21 +303,59 @@ describe('projects usecases', () => {
 		expect(updateProjectSortOrderMock).not.toHaveBeenCalled();
 	});
 
-	it('reorderProjectsUseCase should update sortOrder in transaction and return list', async () => {
-		listProjectIdsMock.mockResolvedValueOnce(['project-1', 'project-2']);
-		listProjectsMock.mockResolvedValueOnce([
-			{ id: 'project-2', name: 'B', sortOrder: 0, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
-			{ id: 'project-1', name: 'A', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
-		]);
+	it('reorderProjectsUseCase should update only changed sortOrder rows in transaction and return list', async () => {
+		listProjectsMock
+			.mockResolvedValueOnce([
+				{
+					id: 'project-1',
+					name: 'A',
+					sortOrder: 0,
+					updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				},
+				{
+					id: 'project-2',
+					name: 'B',
+					sortOrder: 1,
+					updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				},
+				{
+					id: 'project-3',
+					name: 'C',
+					sortOrder: 2,
+					updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				}
+			])
+			.mockResolvedValueOnce([
+				{
+					id: 'project-2',
+					name: 'B',
+					sortOrder: 0,
+					updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				},
+				{
+					id: 'project-1',
+					name: 'A',
+					sortOrder: 1,
+					updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				},
+				{
+					id: 'project-3',
+					name: 'C',
+					sortOrder: 2,
+					updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				}
+			]);
 
-		const actual = await reorderProjectsUseCase(['project-2', 'project-1']);
+		const actual = await reorderProjectsUseCase(['project-2', 'project-1', 'project-3']);
 
 		expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+		expect(updateProjectSortOrderMock).toHaveBeenCalledTimes(2);
 		expect(updateProjectSortOrderMock).toHaveBeenNthCalledWith(1, 'project-2', 0, txMock);
 		expect(updateProjectSortOrderMock).toHaveBeenNthCalledWith(2, 'project-1', 1, txMock);
 		expect(actual).toEqual([
 			{ id: 'project-2', name: 'B', sortOrder: 0, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
-			{ id: 'project-1', name: 'A', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
+			{ id: 'project-1', name: 'A', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
+			{ id: 'project-3', name: 'C', sortOrder: 2, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
 		]);
 	});
 
@@ -328,14 +368,14 @@ describe('projects usecases', () => {
 		expect(replaceProjectMembersMock).not.toHaveBeenCalled();
 	});
 
-	it('setProjectMembersUseCase should reject unknown users', async () => {
+	it('setProjectMembersUseCase should reject unknown or archived users', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({
 			id: 'project-1',
 			name: 'A',
 			sortOrder: 0,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
-		countUsersByIdsMock.mockResolvedValueOnce(0);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
 
 		await expect(
 			setProjectMembersUseCase('project-1', { userIds: ['user-1'] })
@@ -343,21 +383,18 @@ describe('projects usecases', () => {
 		expect(replaceProjectMembersMock).not.toHaveBeenCalled();
 	});
 
-	it('setProjectMembersUseCase should reject removing members with assignments', async () => {
+	it('setProjectMembersUseCase should allow removing members even when past task assignments exist', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({
 			id: 'project-1',
 			name: 'A',
 			sortOrder: 0,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
-		countUsersByIdsMock.mockResolvedValueOnce(0);
-		listProjectMemberUserIdsMock.mockResolvedValueOnce(['user-1']);
-		countTaskAssignmentsForUsersInProjectMock.mockResolvedValueOnce(1);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
+		listProjectMembersMock.mockResolvedValueOnce([]);
 
-		await expect(setProjectMembersUseCase('project-1', { userIds: [] })).rejects.toBeInstanceOf(
-			ProjectModelValidationError
-		);
-		expect(replaceProjectMembersMock).not.toHaveBeenCalled();
+		await expect(setProjectMembersUseCase('project-1', { userIds: [] })).resolves.toEqual([]);
+		expect(replaceProjectMembersMock).toHaveBeenCalledWith('project-1', [], txMock);
 	});
 
 	it('setProjectMembersUseCase should replace members and return updated rows', async () => {
@@ -367,18 +404,18 @@ describe('projects usecases', () => {
 			sortOrder: 0,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
-		countUsersByIdsMock.mockResolvedValueOnce(2);
-		listProjectMemberUserIdsMock.mockResolvedValueOnce(['user-1']);
-		countTaskAssignmentsForUsersInProjectMock.mockResolvedValueOnce(0);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(2);
 		listProjectMembersMock.mockResolvedValueOnce([
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			},
 			{
 				id: 'user-2',
 				name: '佐藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			}
 		]);
@@ -394,11 +431,13 @@ describe('projects usecases', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			},
 			{
 				id: 'user-2',
 				name: '佐藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			}
 		]);

@@ -21,6 +21,7 @@ export type GanttPageEffectsSnapshot = {
 	isListColumnAuto: boolean;
 	orderedTasks: Task[];
 	projectMembers: User[];
+	filterableUsers?: User[];
 	taskFilters: TaskFilters;
 	hasActiveFilters: boolean;
 	isFilterStorageReady: boolean;
@@ -122,7 +123,8 @@ export function createGanttPageEffects(params: {
 			if (!assigneeId || assigneeId === UNASSIGNED_ASSIGNEE) {
 				return;
 			}
-			if (!snapshot.projectMembers.some((user) => user.id === assigneeId)) {
+			const allowedUsers = snapshot.filterableUsers ?? snapshot.projectMembers;
+			if (!allowedUsers.some((user) => user.id === assigneeId)) {
 				state.setTaskFilters({
 					...snapshot.taskFilters,
 					assignee: ''

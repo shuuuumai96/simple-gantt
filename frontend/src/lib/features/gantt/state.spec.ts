@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Task, User } from '$lib/data/tasks/repo';
 import {
+	applyPredecessorDateFloor,
 	buildAssigneeNamesByTaskId,
+	collectUnavailablePredecessorIds,
 	createTaskFormForCreate,
+	createTaskFormForEdit,
 	ensureSelectedTaskId,
 	filterTasksByFilters,
 	hasActiveTaskFilters,
@@ -15,7 +18,9 @@ import {
 	resolveTaskDisplayEnd,
 	resolveTaskDisplayStart,
 	reorderTaskIds,
+	togglePredecessor,
 	trimTaskDatePreviews,
+	validateTaskForm,
 	withTaskDatePreview,
 	withoutTaskDatePreview
 } from './state';
@@ -30,9 +35,10 @@ function taskFixture(partial: Partial<Task>): Task {
 		endDate: '2026-02-21',
 		progress: 10,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -41,6 +47,7 @@ function userFixture(partial: Partial<User> = {}): User {
 	return {
 		id: 'user-1',
 		name: '伊藤',
+		isArchived: false,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		...partial
 	};
@@ -125,10 +132,10 @@ describe('gantt state helpers', () => {
 		expect(reorderTaskIds(ordered, 'missing', 'task-1')).toBeNull();
 	});
 
-	it('preview and dependency helpers should detect stale previews and invalid predecessor', () => {
+	it('preview and dependency helpers should enforce Finish-to-Start next-day start', () => {
 		const tasks = [
-			taskFixture({ id: 'task-1' }),
-			taskFixture({ id: 'task-2', predecessorTaskId: 'task-1', startDate: '2026-02-20' })
+			taskFixture({ id: 'task-1', endDate: '2026-02-21' }),
+			taskFixture({ id: 'task-2', predecessorTaskIds: ['task-1'], startDate: '2026-02-21' })
 		];
 		const trimmed = trimTaskDatePreviews(
 			{
@@ -151,7 +158,7 @@ describe('gantt state helpers', () => {
 			taskFixture({ id: 'task-1', endDate: '2026-02-21' }),
 			taskFixture({
 				id: 'task-2',
-				predecessorTaskId: 'task-1',
+				predecessorTaskIds: ['task-1'],
 				startDate: '2026-02-22',
 				endDate: '2026-02-23'
 			})
@@ -160,6 +167,63 @@ describe('gantt state helpers', () => {
 		const taskIndex = indexTasksById(tasks);
 
 		expect(hasDependencyViolation(tasks[1], taskIndex)).toBe(false);
+	});
+
+	it('collectUnavailablePredecessorIds, togglePredecessor, and applyPredecessorDateFloor should guard cycles and shift dates', () => {
+		const tasks = [
+			taskFixture({ id: 'task-1', endDate: '2026-02-21' }),
+			taskFixture({
+				id: 'task-2',
+				startDate: '2026-02-22',
+				endDate: '2026-02-24',
+				predecessorTaskIds: ['task-1']
+			}),
+			taskFixture({
+				id: 'task-3',
+				startDate: '2026-02-25',
+				endDate: '2026-02-27',
+				predecessorTaskIds: ['task-2']
+			}),
+			taskFixture({ id: 'task-4', endDate: '2026-02-28' })
+		];
+		const taskIndex = indexTasksById(tasks);
+
+		expect([...collectUnavailablePredecessorIds(tasks, 'task-1')].sort()).toEqual([
+			'task-1',
+			'task-2',
+			'task-3'
+		]);
+		expect(togglePredecessor(['task-1'], 'task-4')).toEqual(['task-1', 'task-4']);
+		expect(togglePredecessor(['task-1', 'task-4'], 'task-1')).toEqual(['task-4']);
+
+		expect(
+			applyPredecessorDateFloor(
+				{
+					startDate: '2026-02-25',
+					endDate: '2026-02-26',
+					predecessorTaskIds: ['task-4']
+				},
+				taskIndex
+			)
+		).toEqual({
+			startDate: '2026-03-01',
+			endDate: '2026-03-02'
+		});
+
+		expect(
+			validateTaskForm(
+				{
+					title: '確認',
+					note: '',
+					startDate: '2026-02-28',
+					endDate: '2026-03-02',
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: ['task-4']
+				},
+				taskIndex
+			)
+		).toBe('開始日は先行タスクの終了日の翌日以降にしてください。');
 	});
 
 	it('isTaskOverdue should only flag incomplete tasks after their end date', () => {
@@ -219,11 +283,33 @@ describe('gantt state helpers', () => {
 				endDate: '',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: ''
+				predecessorTaskIds: []
 			},
 			new Date('2026-03-10T00:00:00.000Z')
 		);
 		expect(form.startDate).toBe('2026-03-10');
 		expect(form.endDate).toBe('2026-03-12');
+
+		const editForm = createTaskFormForEdit(
+			taskFixture({
+				id: 'task-9',
+				title: '詳細設計',
+				note: 'メモ',
+				startDate: '2026-03-11',
+				endDate: '2026-03-14',
+				progress: 60,
+				assigneeIds: ['user-1'],
+				predecessorTaskIds: ['task-1']
+			})
+		);
+		expect(editForm).toEqual({
+			title: '詳細設計',
+			note: 'メモ',
+			startDate: '2026-03-11',
+			endDate: '2026-03-14',
+			progress: 60,
+			assigneeIds: ['user-1'],
+			predecessorTaskIds: ['task-1']
+		});
 	});
 });

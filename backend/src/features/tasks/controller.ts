@@ -1,12 +1,12 @@
 import { HTTP_STATUS } from '@simple-gantt/shared/http-status';
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { toApiTask, toApiTaskHistory } from '../../api/serializers';
+import { toApiTask } from '../../api/serializers';
 import { readJson } from '../../http/utils';
 import {
 	createTaskUseCase,
 	deleteTaskUseCase,
-	listTaskHistoryUseCase,
+	importTasksUseCase,
 	listTasksUseCase,
 	ProjectNotFoundError,
 	reorderTasksUseCase,
@@ -14,7 +14,12 @@ import {
 	TaskModelValidationError,
 	updateTaskUseCase
 } from './usecases';
-import { createTaskSchema, reorderTasksSchema, updateTaskSchema } from './schemas';
+import {
+	createTaskSchema,
+	importTasksSchema,
+	reorderTasksSchema,
+	updateTaskSchema
+} from './schemas';
 
 function handleTaskValidationError(error: unknown): never {
 	if (error instanceof ProjectNotFoundError) {
@@ -62,18 +67,6 @@ export async function createTaskController(c: Context) {
 	}
 }
 
-export async function listTaskHistoryController(c: Context) {
-	const projectId = requireProjectId(c);
-	const taskId = c.req.param('id');
-
-	try {
-		const history = await listTaskHistoryUseCase(projectId, taskId);
-		return c.json(history.map(toApiTaskHistory));
-	} catch (error) {
-		handleTaskValidationError(error);
-	}
-}
-
 export async function updateTaskController(c: Context) {
 	const projectId = requireProjectId(c);
 	const taskId = c.req.param('id');
@@ -116,6 +109,23 @@ export async function reorderTasksController(c: Context) {
 	try {
 		const reordered = await reorderTasksUseCase(projectId, payload.ids);
 		return c.json(reordered.map(toApiTask));
+	} catch (error) {
+		handleTaskValidationError(error);
+	}
+}
+
+export async function importTasksController(c: Context) {
+	const projectId = requireProjectId(c);
+	const payload = importTasksSchema.parse(await readJson(c.req.raw));
+
+	try {
+		const result = await importTasksUseCase(projectId, payload.items);
+		return c.json({
+			importedCount: result.importedCount,
+			createdCount: result.createdCount,
+			updatedCount: result.updatedCount,
+			tasks: result.tasks.map(toApiTask)
+		});
 	} catch (error) {
 		handleTaskValidationError(error);
 	}

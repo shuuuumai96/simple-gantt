@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
 	createUserUseCaseMock,
-	deleteUserUseCaseMock,
 	listUserSummariesUseCaseMock,
 	listUsersUseCaseMock,
 	updateUserUseCaseMock,
@@ -14,7 +13,6 @@ const {
 
 	return {
 		createUserUseCaseMock: vi.fn(),
-		deleteUserUseCaseMock: vi.fn(),
 		listUserSummariesUseCaseMock: vi.fn(),
 		listUsersUseCaseMock: vi.fn(),
 		updateUserUseCaseMock: vi.fn(),
@@ -25,7 +23,6 @@ const {
 
 vi.mock('./usecases', () => ({
 	createUserUseCase: createUserUseCaseMock,
-	deleteUserUseCase: deleteUserUseCaseMock,
 	listUserSummariesUseCase: listUserSummariesUseCaseMock,
 	listUsersUseCase: listUsersUseCaseMock,
 	updateUserUseCase: updateUserUseCaseMock,
@@ -38,17 +35,6 @@ import { createApp } from '../../app';
 describe('user routes additional cases', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-	});
-
-	it('DELETE /api/users/:id should return 404 when user does not exist', async () => {
-		deleteUserUseCaseMock.mockResolvedValueOnce(false);
-
-		const response = await createApp().request('/api/users/user-missing', {
-			method: 'DELETE'
-		});
-
-		expect(response.status).toBe(404);
-		await expect(response.json()).resolves.toEqual({ error: 'user not found' });
 	});
 
 	it('GET /api/users should return 400 when listing fails with a validation error', async () => {
@@ -102,6 +88,7 @@ describe('user routes additional cases', () => {
 		updateUserUseCaseMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '更新後',
+			isArchived: true,
 			updatedAt: new Date('2026-03-02T00:00:00.000Z')
 		});
 
@@ -112,6 +99,7 @@ describe('user routes additional cases', () => {
 			},
 			body: JSON.stringify({
 				name: '更新後',
+				isArchived: true,
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})
 		});
@@ -120,6 +108,7 @@ describe('user routes additional cases', () => {
 		await expect(response.json()).resolves.toEqual({
 			id: 'user-1',
 			name: '更新後',
+			isArchived: true,
 			updatedAt: '2026-03-02T00:00:00.000Z'
 		});
 	});

@@ -2,15 +2,30 @@ import type { Prisma as PrismaType, PrismaClient as PrismaClientType } from '@pr
 
 export type DbClient = PrismaClientType | PrismaType.TransactionClient;
 
-export type PredecessorTaskRecord = {
+export type TaskScheduleNode = {
 	id: string;
-	predecessorTaskId: string | null;
+	startDate: string;
+	endDate: string;
+	predecessors: Array<{
+		predecessorTaskId: string;
+	}>;
 };
 
 export const taskInclude = {
 	assignees: {
 		select: {
 			userId: true
+		},
+		orderBy: {
+			userId: 'asc' as const
+		}
+	},
+	predecessors: {
+		select: {
+			predecessorTaskId: true
+		},
+		orderBy: {
+			predecessorTaskId: 'asc' as const
 		}
 	}
 } as const;

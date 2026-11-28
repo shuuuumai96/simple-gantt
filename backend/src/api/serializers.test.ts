@@ -4,23 +4,24 @@ import {
 	toApiProject,
 	toApiProjectSummary,
 	toApiTask,
-	toApiTaskHistory,
 	toApiUser,
 	toApiUserSummary
 } from './serializers';
 
 describe('serializers', () => {
-	it('toApiUser should return id and name', () => {
+	it('toApiUser should return id, name, and isArchived', () => {
 		const updatedAt = new Date('2026-02-19T00:00:00.000Z');
 		const actual = toApiUser({
 			id: 'user-1',
 			name: '山田',
+			isArchived: false,
 			updatedAt
 		});
 
 		expect(actual).toEqual({
 			id: 'user-1',
 			name: '山田',
+			isArchived: false,
 			updatedAt: updatedAt.toISOString()
 		});
 	});
@@ -61,11 +62,12 @@ describe('serializers', () => {
 		});
 	});
 
-	it('toApiUserSummary should include taskCount', () => {
+	it('toApiUserSummary should include isArchived and taskCount', () => {
 		const updatedAt = new Date('2026-02-20T00:00:00.000Z');
 		const actual = toApiUserSummary({
 			id: 'user-1',
 			name: '田中',
+			isArchived: true,
 			updatedAt,
 			taskCount: 3
 		});
@@ -73,12 +75,13 @@ describe('serializers', () => {
 		expect(actual).toEqual({
 			id: 'user-1',
 			name: '田中',
+			isArchived: true,
 			updatedAt: updatedAt.toISOString(),
 			taskCount: 3
 		});
 	});
 
-	it('toApiTask should map assignees and include note', () => {
+	it('toApiTask should map assignees, predecessors, and include note', () => {
 		const source = {
 			id: 'task-1',
 			projectId: 'project-1',
@@ -88,10 +91,11 @@ describe('serializers', () => {
 			endDate: '2026-02-21',
 			progress: 30,
 			sortOrder: 1,
-			predecessorTaskId: null,
+			version: 3,
 			createdAt: new Date('2026-02-19T00:00:00.000Z'),
 			updatedAt: new Date('2026-02-19T00:00:00.000Z'),
-			assignees: [{ userId: 'user-1' }, { userId: 'user-2' }]
+			assignees: [{ userId: 'user-1' }, { userId: 'user-2' }],
+			predecessors: [{ predecessorTaskId: 'task-0' }]
 		} as TaskWithAssignees;
 
 		const actual = toApiTask(source);
@@ -105,43 +109,10 @@ describe('serializers', () => {
 			endDate: '2026-02-21',
 			progress: 30,
 			sortOrder: 1,
+			version: 3,
 			updatedAt: '2026-02-19T00:00:00.000Z',
 			assigneeIds: ['user-1', 'user-2'],
-			predecessorTaskId: null
-		});
-	});
-
-	it('toApiTaskHistory should serialize createdAt and arrays', () => {
-		const actual = toApiTaskHistory({
-			id: 'history-1',
-			taskId: 'task-1',
-			projectId: 'project-1',
-			action: 'updated',
-			changedFields: ['title', 'progress'],
-			title: '更新後',
-			note: 'note',
-			startDate: '2026-02-20',
-			endDate: '2026-02-21',
-			progress: 50,
-			assigneeIds: ['user-1'],
-			predecessorTaskId: null,
-			createdAt: new Date('2026-02-22T00:00:00.000Z')
-		});
-
-		expect(actual).toEqual({
-			id: 'history-1',
-			taskId: 'task-1',
-			projectId: 'project-1',
-			action: 'updated',
-			changedFields: ['title', 'progress'],
-			title: '更新後',
-			note: 'note',
-			startDate: '2026-02-20',
-			endDate: '2026-02-21',
-			progress: 50,
-			assigneeIds: ['user-1'],
-			predecessorTaskId: null,
-			createdAt: '2026-02-22T00:00:00.000Z'
+			predecessorTaskIds: ['task-0']
 		});
 	});
 });

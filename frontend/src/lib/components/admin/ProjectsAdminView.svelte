@@ -34,6 +34,7 @@
 	let membersDialogError = $state('');
 
 	const canCreate = $derived(createName.trim().length > 0 && !isSubmitting);
+	const activeUsers = $derived(users.filter((user) => !user.isArchived));
 	const filteredProjects = $derived.by(() => {
 		const query = searchQuery.trim().toLowerCase();
 		if (!query) {
@@ -599,10 +600,16 @@
 				>
 					ユーザーが存在しません。先に Users 画面でユーザーを作成してください。
 				</div>
+			{:else if activeUsers.length === 0}
+				<div
+					class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-4 text-sm text-slate-500"
+				>
+					有効なユーザーが存在しません。Users 画面でアーカイブを解除するか新規作成してください。
+				</div>
 			{:else}
 				<div class="mt-3 max-h-72 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-3">
 					<div class="grid gap-2 sm:grid-cols-2">
-						{#each users as user (user.id)}
+						{#each activeUsers as user (user.id)}
 							<label
 								class="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5 text-sm text-slate-700"
 							>

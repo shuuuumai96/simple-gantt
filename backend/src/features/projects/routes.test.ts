@@ -131,6 +131,7 @@ describe('project routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-20T00:00:00.000Z')
 			}
 		]);
@@ -143,6 +144,7 @@ describe('project routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: '2026-02-20T00:00:00.000Z'
 			}
 		]);
@@ -166,11 +168,13 @@ describe('project routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-20T00:00:00.000Z')
 			},
 			{
 				id: 'user-2',
 				name: '佐藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-20T00:00:00.000Z')
 			}
 		]);
@@ -194,11 +198,13 @@ describe('project routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: '2026-02-20T00:00:00.000Z'
 			},
 			{
 				id: 'user-2',
 				name: '佐藤',
+				isArchived: false,
 				updatedAt: '2026-02-20T00:00:00.000Z'
 			}
 		]);

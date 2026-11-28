@@ -18,8 +18,8 @@ export type TaskExportRow = {
 	endDate: string;
 	progress: number;
 	assignees: string;
-	predecessorTaskId: string;
-	predecessorTaskTitle: string;
+	predecessorTaskIds: string;
+	predecessorTaskTitles: string;
 	note: string;
 	updatedAt: string;
 };
@@ -33,8 +33,8 @@ export const TASK_EXPORT_COLUMNS = [
 	{ key: 'endDate', label: '終了日' },
 	{ key: 'progress', label: '進捗(%)' },
 	{ key: 'assignees', label: '担当者' },
-	{ key: 'predecessorTaskId', label: '先行タスクID' },
-	{ key: 'predecessorTaskTitle', label: '先行タスク名' },
+	{ key: 'predecessorTaskIds', label: '先行タスクID' },
+	{ key: 'predecessorTaskTitles', label: '先行タスク名' },
 	{ key: 'note', label: 'メモ' },
 	{ key: 'updatedAt', label: '更新日時' }
 ] as const satisfies readonly { key: keyof TaskExportRow; label: string }[];
@@ -100,7 +100,12 @@ export function toTaskExportRows(context: TaskExportContext): TaskExportRow[] {
 		const assigneeNames = task.assigneeIds
 			.map((assigneeId) => assigneeNameById.get(assigneeId) ?? assigneeId)
 			.join(', ');
-		const predecessorTaskId = task.predecessorTaskId ?? '';
+		const predecessorTaskIds = task.predecessorTaskIds.join(', ');
+		const predecessorTaskTitles = task.predecessorTaskIds
+			.map((predecessorId) => titleByTaskId.get(predecessorId) ?? '')
+			.filter((title) => title.length > 0)
+			.join(', ');
+
 		return {
 			projectId: context.projectId,
 			projectName: context.projectName,
@@ -110,8 +115,8 @@ export function toTaskExportRows(context: TaskExportContext): TaskExportRow[] {
 			endDate: task.endDate,
 			progress: task.progress,
 			assignees: assigneeNames.length > 0 ? assigneeNames : '未割り当て',
-			predecessorTaskId,
-			predecessorTaskTitle: predecessorTaskId ? (titleByTaskId.get(predecessorTaskId) ?? '') : '',
+			predecessorTaskIds,
+			predecessorTaskTitles,
 			note: task.note,
 			updatedAt: task.updatedAt
 		};

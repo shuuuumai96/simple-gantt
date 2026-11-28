@@ -1,47 +1,51 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+	bumpTaskVersionsMock,
 	countProjectMembersByUserIdsMock,
 	createTaskAssigneesMock,
-	createTaskHistoryRecordMock,
+	createTaskPredecessorsMock,
 	createTaskRecordMock,
 	deleteTaskByIdInProjectMock,
+	findDependentTaskIdsMock,
 	findProjectByIdMock,
 	findTaskByIdInProjectMock,
 	findTaskByIdOrThrowMock,
-	findTaskPredecessorInProjectMock,
-	findTaskUpdatedAtMock,
-	listTaskHistoryByTaskIdInProjectMock,
-	listTaskIdsByProjectIdMock,
+	listProjectTaskScheduleNodesMock,
+	listTaskSortOrdersByProjectIdMock,
 	listTasksByProjectIdMock,
 	nextTaskSortOrderMock,
 	prismaMock,
 	replaceTaskAssigneesMock,
+	replaceTaskPredecessorsMock,
+	updateTaskDatesMock,
+	updateTaskForImportMock,
 	updateTaskSortOrderMock,
-	updateTaskWhereUpdatedAtMock,
-	updateTaskWithoutLockMock
+	updateTaskWhereVersionMock
 } = vi.hoisted(() => ({
+	bumpTaskVersionsMock: vi.fn(),
 	countProjectMembersByUserIdsMock: vi.fn(),
 	createTaskAssigneesMock: vi.fn(),
-	createTaskHistoryRecordMock: vi.fn(),
+	createTaskPredecessorsMock: vi.fn(),
 	createTaskRecordMock: vi.fn(),
 	deleteTaskByIdInProjectMock: vi.fn(),
+	findDependentTaskIdsMock: vi.fn(),
 	findProjectByIdMock: vi.fn(),
 	findTaskByIdInProjectMock: vi.fn(),
 	findTaskByIdOrThrowMock: vi.fn(),
-	findTaskPredecessorInProjectMock: vi.fn(),
-	findTaskUpdatedAtMock: vi.fn(),
-	listTaskHistoryByTaskIdInProjectMock: vi.fn(),
-	listTaskIdsByProjectIdMock: vi.fn(),
+	listProjectTaskScheduleNodesMock: vi.fn(),
+	listTaskSortOrdersByProjectIdMock: vi.fn(),
 	listTasksByProjectIdMock: vi.fn(),
 	nextTaskSortOrderMock: vi.fn(),
 	prismaMock: {
 		$transaction: vi.fn()
 	},
 	replaceTaskAssigneesMock: vi.fn(),
+	replaceTaskPredecessorsMock: vi.fn(),
+	updateTaskDatesMock: vi.fn(),
+	updateTaskForImportMock: vi.fn(),
 	updateTaskSortOrderMock: vi.fn(),
-	updateTaskWhereUpdatedAtMock: vi.fn(),
-	updateTaskWithoutLockMock: vi.fn()
+	updateTaskWhereVersionMock: vi.fn()
 }));
 
 vi.mock('../../platform/prisma', () => ({
@@ -49,30 +53,32 @@ vi.mock('../../platform/prisma', () => ({
 }));
 
 vi.mock('./repository', () => ({
+	bumpTaskVersions: bumpTaskVersionsMock,
 	countProjectMembersByUserIds: countProjectMembersByUserIdsMock,
 	createTaskAssignees: createTaskAssigneesMock,
-	createTaskHistoryRecord: createTaskHistoryRecordMock,
+	createTaskPredecessors: createTaskPredecessorsMock,
 	createTaskRecord: createTaskRecordMock,
 	deleteTaskByIdInProject: deleteTaskByIdInProjectMock,
+	findDependentTaskIds: findDependentTaskIdsMock,
 	findProjectById: findProjectByIdMock,
 	findTaskByIdInProject: findTaskByIdInProjectMock,
 	findTaskByIdOrThrow: findTaskByIdOrThrowMock,
-	findTaskPredecessorInProject: findTaskPredecessorInProjectMock,
-	findTaskUpdatedAt: findTaskUpdatedAtMock,
-	listTaskHistoryByTaskIdInProject: listTaskHistoryByTaskIdInProjectMock,
-	listTaskIdsByProjectId: listTaskIdsByProjectIdMock,
+	listProjectTaskScheduleNodes: listProjectTaskScheduleNodesMock,
+	listTaskSortOrdersByProjectId: listTaskSortOrdersByProjectIdMock,
 	listTasksByProjectId: listTasksByProjectIdMock,
 	nextTaskSortOrder: nextTaskSortOrderMock,
 	replaceTaskAssignees: replaceTaskAssigneesMock,
+	replaceTaskPredecessors: replaceTaskPredecessorsMock,
+	updateTaskDates: updateTaskDatesMock,
+	updateTaskForImport: updateTaskForImportMock,
 	updateTaskSortOrder: updateTaskSortOrderMock,
-	updateTaskWhereUpdatedAt: updateTaskWhereUpdatedAtMock,
-	updateTaskWithoutLock: updateTaskWithoutLockMock
+	updateTaskWhereVersion: updateTaskWhereVersionMock
 }));
 
 import {
 	createTaskUseCase,
 	deleteTaskUseCase,
-	listTaskHistoryUseCase,
+	importTasksUseCase,
 	ProjectNotFoundError,
 	reorderTasksUseCase,
 	TaskModelValidationError,
@@ -84,12 +90,13 @@ type MockTask = {
 	endDate: string;
 	id: string;
 	note: string;
-	predecessorTaskId: string | null;
+	predecessors: Array<{ predecessorTaskId: string }>;
 	progress: number;
 	projectId: string;
 	sortOrder: number;
 	startDate: string;
 	title: string;
+	version: number;
 	updatedAt: Date;
 };
 
@@ -99,12 +106,13 @@ function createTaskFixture(partial: Partial<MockTask> = {}): MockTask {
 		endDate: '2026-03-02',
 		id: 'task-1',
 		note: '',
-		predecessorTaskId: null,
+		predecessors: [],
 		progress: 10,
 		projectId: 'project-1',
 		sortOrder: 0,
 		startDate: '2026-03-01',
 		title: '既存タスク',
+		version: 1,
 		updatedAt: new Date('2026-03-01T00:00:00.000Z'),
 		...partial
 	};
@@ -116,11 +124,12 @@ describe('tasks usecases additional coverage', () => {
 		prismaMock.$transaction.mockImplementation(async (callback: (tx: unknown) => unknown) =>
 			callback({ tx: true })
 		);
+		findDependentTaskIdsMock.mockResolvedValue([]);
 	});
 
 	it('createTaskUseCase should reject when the predecessor task does not exist', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		findTaskPredecessorInProjectMock.mockResolvedValueOnce(null);
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([]);
 
 		await expect(
 			createTaskUseCase('project-1', {
@@ -130,7 +139,7 @@ describe('tasks usecases additional coverage', () => {
 				endDate: '2026-03-02',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: 'task-prev'
+				predecessorTaskIds: ['task-prev']
 			})
 		).rejects.toThrow(TaskModelValidationError);
 	});
@@ -138,16 +147,20 @@ describe('tasks usecases additional coverage', () => {
 	it('createTaskUseCase should use an explicit sort order when provided', async () => {
 		const randomUUIDMock = vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValueOnce('task-2');
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		findTaskPredecessorInProjectMock.mockResolvedValueOnce({
-			id: 'task-prev',
-			predecessorTaskId: null
-		});
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{
+				id: 'task-prev',
+				startDate: '2026-02-26',
+				endDate: '2026-02-28',
+				predecessors: []
+			}
+		]);
 		createTaskRecordMock.mockResolvedValueOnce({ id: 'task-2' });
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(
 			createTaskFixture({
 				id: 'task-2',
 				sortOrder: 9,
-				predecessorTaskId: 'task-prev'
+				predecessors: [{ predecessorTaskId: 'task-prev' }]
 			})
 		);
 
@@ -159,15 +172,19 @@ describe('tasks usecases additional coverage', () => {
 			progress: 0,
 			sortOrder: 9,
 			assigneeIds: [],
-			predecessorTaskId: 'task-prev'
+			predecessorTaskIds: ['task-prev']
 		});
 
 		expect(nextTaskSortOrderMock).not.toHaveBeenCalled();
 		expect(createTaskRecordMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				sortOrder: 9,
-				predecessorTaskId: 'task-prev'
+				sortOrder: 9
 			}),
+			expect.anything()
+		);
+		expect(createTaskPredecessorsMock).toHaveBeenCalledWith(
+			'task-2',
+			['task-prev'],
 			expect.anything()
 		);
 		randomUUIDMock.mockRestore();
@@ -181,7 +198,7 @@ describe('tasks usecases additional coverage', () => {
 			updateTaskUseCase('project-1', 'task-1', {
 				startDate: '2026-03-03',
 				endDate: '2026-03-02',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			})
 		).rejects.toThrow(TaskModelValidationError);
 	});
@@ -193,12 +210,12 @@ describe('tasks usecases additional coverage', () => {
 		await expect(
 			updateTaskUseCase('project-1', 'task-missing', {
 				title: '更新',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			})
 		).resolves.toBeNull();
 	});
 
-	it('updateTaskUseCase should reject assignees outside the project', async () => {
+	it('updateTaskUseCase should reject new assignees outside the project', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
 		countProjectMembersByUserIdsMock.mockResolvedValueOnce(0);
@@ -206,7 +223,7 @@ describe('tasks usecases additional coverage', () => {
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
 				assigneeIds: ['user-outside'],
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			})
 		).rejects.toThrow(TaskModelValidationError);
 	});
@@ -217,8 +234,8 @@ describe('tasks usecases additional coverage', () => {
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
-				predecessorTaskId: 'task-1',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				predecessorTaskIds: ['task-1'],
+				version: 1
 			})
 		).rejects.toThrow(TaskModelValidationError);
 	});
@@ -226,58 +243,77 @@ describe('tasks usecases additional coverage', () => {
 	it('updateTaskUseCase should reject missing predecessor tasks', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		findTaskPredecessorInProjectMock.mockResolvedValueOnce(null);
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] }
+		]);
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
-				predecessorTaskId: 'task-missing',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				predecessorTaskIds: ['task-missing'],
+				version: 1
 			})
 		).rejects.toThrow(TaskModelValidationError);
 	});
 
-	it('updateTaskUseCase should reject dependency cycles', async () => {
+	it('updateTaskUseCase should reject multi-hop dependency cycles', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		findTaskPredecessorInProjectMock
-			.mockResolvedValueOnce({ id: 'task-2', predecessorTaskId: 'task-1' })
-			.mockResolvedValueOnce({ id: 'task-2', predecessorTaskId: 'task-1' });
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] },
+			{
+				id: 'task-2',
+				startDate: '2026-03-03',
+				endDate: '2026-03-04',
+				predecessors: [{ predecessorTaskId: 'task-1' }]
+			},
+			{
+				id: 'task-3',
+				startDate: '2026-03-05',
+				endDate: '2026-03-06',
+				predecessors: [{ predecessorTaskId: 'task-2' }]
+			}
+		]);
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
-				predecessorTaskId: 'task-2',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				predecessorTaskIds: ['task-3'],
+				startDate: '2026-03-07',
+				endDate: '2026-03-08',
+				version: 1
 			})
-		).rejects.toThrow(TaskModelValidationError);
+		).rejects.toThrow('循環依存になるため設定できません。');
 	});
 
-	it('updateTaskUseCase should throw optimistic lock error when the latest timestamp changed', async () => {
+	it('updateTaskUseCase should reject when direct startDate violates Finish-to-Start', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		updateTaskWhereUpdatedAtMock.mockResolvedValueOnce(0);
-		findTaskUpdatedAtMock.mockResolvedValueOnce(new Date('2026-03-02T00:00:00.000Z'));
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-0', startDate: '2026-02-27', endDate: '2026-03-01', predecessors: [] },
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] }
+		]);
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
-				title: '更新',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				predecessorTaskIds: ['task-0'],
+				version: 1
 			})
-		).rejects.toThrow(
-			'task は他ユーザーによって更新されました。再読み込みして再度お試しください。'
-		);
+		).rejects.toThrow('開始日は先行タスクの終了日の翌日以降にしてください。');
 	});
 
-	it('updateTaskUseCase should capture all changed scalar fields in history', async () => {
+	it('updateTaskUseCase should forward all changed scalar fields', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		updateTaskWhereUpdatedAtMock.mockResolvedValueOnce(1);
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] }
+		]);
+		updateTaskWhereVersionMock.mockResolvedValueOnce(1);
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(
 			createTaskFixture({
 				startDate: '2026-03-05',
 				endDate: '2026-03-06',
 				progress: 80,
 				sortOrder: 4,
-				updatedAt: new Date('2026-03-02T00:00:00.000Z')
+				version: 2
 			})
 		);
 
@@ -286,36 +322,47 @@ describe('tasks usecases additional coverage', () => {
 			endDate: '2026-03-06',
 			progress: 80,
 			sortOrder: 4,
-			updatedAt: '2026-03-01T00:00:00.000Z'
+			version: 1
 		});
 
-		expect(createTaskHistoryRecordMock).toHaveBeenCalledWith(
+		expect(updateTaskWhereVersionMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				changedFields: ['startDate', 'endDate', 'progress', 'sortOrder']
+				expectedVersion: 1,
+				data: expect.objectContaining({
+					startDate: '2026-03-05',
+					endDate: '2026-03-06',
+					progress: 80,
+					sortOrder: 4
+				})
 			}),
 			expect.anything()
 		);
 	});
 
-	it('updateTaskUseCase should record note changes in history', async () => {
+	it('updateTaskUseCase should forward note changes', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		updateTaskWhereUpdatedAtMock.mockResolvedValueOnce(1);
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] }
+		]);
+		updateTaskWhereVersionMock.mockResolvedValueOnce(1);
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(
 			createTaskFixture({
 				note: '更新メモ',
-				updatedAt: new Date('2026-03-02T00:00:00.000Z')
+				version: 2
 			})
 		);
 
 		await updateTaskUseCase('project-1', 'task-1', {
 			note: '更新メモ',
-			updatedAt: '2026-03-01T00:00:00.000Z'
+			version: 1
 		});
 
-		expect(createTaskHistoryRecordMock).toHaveBeenCalledWith(
+		expect(updateTaskWhereVersionMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				changedFields: ['note']
+				data: expect.objectContaining({
+					note: '更新メモ'
+				})
 			}),
 			expect.anything()
 		);
@@ -327,15 +374,14 @@ describe('tasks usecases additional coverage', () => {
 		});
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(existing);
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(2);
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
 				assigneeIds: ['user-1', 'user-2'],
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			})
 		).resolves.toEqual(existing);
-		expect(updateTaskWhereUpdatedAtMock).not.toHaveBeenCalled();
+		expect(updateTaskWhereVersionMock).not.toHaveBeenCalled();
 	});
 
 	it('updateTaskUseCase should replace assignees when the list length changes', async () => {
@@ -345,70 +391,96 @@ describe('tasks usecases additional coverage', () => {
 				assignees: [{ userId: 'user-1' }, { userId: 'user-2' }]
 			})
 		);
-		updateTaskWhereUpdatedAtMock.mockResolvedValueOnce(1);
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] }
+		]);
+		updateTaskWhereVersionMock.mockResolvedValueOnce(1);
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(
 			createTaskFixture({
 				assignees: [],
-				updatedAt: new Date('2026-03-02T00:00:00.000Z')
+				version: 2
 			})
 		);
 
 		await updateTaskUseCase('project-1', 'task-1', {
 			assigneeIds: [],
-			updatedAt: '2026-03-01T00:00:00.000Z'
+			version: 1
 		});
 
 		expect(replaceTaskAssigneesMock).toHaveBeenCalledWith('task-1', [], expect.anything());
 	});
 
-	it('updateTaskUseCase should return null when the lock target disappears before fallback', async () => {
+	it('updateTaskUseCase should return null when the lock target disappears during update', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		findTaskPredecessorInProjectMock.mockResolvedValueOnce({
-			id: 'task-2',
-			predecessorTaskId: null
-		});
-		updateTaskWhereUpdatedAtMock.mockResolvedValueOnce(0);
-		findTaskUpdatedAtMock.mockResolvedValueOnce(null);
+		findTaskByIdInProjectMock
+			.mockResolvedValueOnce(createTaskFixture())
+			.mockResolvedValueOnce(null);
+		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
+			{ id: 'task-1', startDate: '2026-03-01', endDate: '2026-03-02', predecessors: [] },
+			{ id: 'task-2', startDate: '2026-02-26', endDate: '2026-02-28', predecessors: [] }
+		]);
+		updateTaskWhereVersionMock.mockResolvedValueOnce(0);
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {
 				title: '更新',
-				predecessorTaskId: 'task-2',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				predecessorTaskIds: ['task-2'],
+				version: 1
 			})
 		).resolves.toBeNull();
 	});
 
-	it('updateTaskUseCase should return null when fallback update affects no rows', async () => {
-		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		updateTaskWhereUpdatedAtMock.mockResolvedValueOnce(0);
-		findTaskUpdatedAtMock.mockResolvedValueOnce(new Date('2026-03-01T00:00:00.000Z'));
-		updateTaskWithoutLockMock.mockResolvedValueOnce(0);
+	it('importTasksUseCase should reject empty items, missing predecessors, and FS violations', async () => {
+		await expect(importTasksUseCase('project-1', [])).rejects.toThrow(TaskModelValidationError);
 
+		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
+		listTasksByProjectIdMock.mockResolvedValueOnce([]);
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
-				title: '更新',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+			importTasksUseCase('project-1', [
+				{
+					taskId: null,
+					title: '欠損先行',
+					note: '',
+					startDate: '2026-03-01',
+					endDate: '2026-03-02',
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: ['missing-task']
+				}
+			])
+		).rejects.toThrow('predecessorTaskIds に同一 project 外または存在しない task が含まれます。');
+
+		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
+		listTasksByProjectIdMock.mockResolvedValueOnce([
+			createTaskFixture({
+				id: 'task-pred',
+				startDate: '2026-03-01',
+				endDate: '2026-03-05',
+				assignees: [],
+				predecessors: []
 			})
-		).resolves.toBeNull();
+		]);
+		await expect(
+			importTasksUseCase('project-1', [
+				{
+					taskId: null,
+					title: 'FS違反',
+					note: '',
+					startDate: '2026-03-05',
+					endDate: '2026-03-06',
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: ['task-pred']
+				}
+			])
+		).rejects.toThrow('開始日は先行タスクの終了日の翌日以降にしてください。');
 	});
 
 	it('deleteTaskUseCase should return false when delete count is zero', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
 		deleteTaskByIdInProjectMock.mockResolvedValueOnce(0);
 
 		await expect(deleteTaskUseCase('project-1', 'task-1')).resolves.toBe(false);
-	});
-
-	it('listTaskHistoryUseCase should reject when project does not exist', async () => {
-		findProjectByIdMock.mockResolvedValueOnce(null);
-
-		await expect(listTaskHistoryUseCase('project-missing', 'task-1')).rejects.toThrow(
-			ProjectNotFoundError
-		);
 	});
 
 	it('reorderTasksUseCase should reject when project does not exist', async () => {
@@ -421,7 +493,7 @@ describe('tasks usecases additional coverage', () => {
 
 	it('reorderTasksUseCase should reject unknown task ids', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		listTaskIdsByProjectIdMock.mockResolvedValueOnce(['task-1']);
+		listTaskSortOrdersByProjectIdMock.mockResolvedValueOnce([{ id: 'task-1', sortOrder: 0 }]);
 
 		await expect(reorderTasksUseCase('project-1', ['task-2'])).rejects.toThrow(
 			TaskModelValidationError

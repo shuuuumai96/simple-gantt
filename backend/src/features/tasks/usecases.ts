@@ -1,27 +1,35 @@
-import type { CreateTaskInput, UpdateTaskInput } from '@simple-gantt/shared/tasks';
+import {
+	addDays,
+	diffDays,
+	type CreateTaskInput,
+	type ImportTaskItem,
+	type UpdateTaskInput
+} from '@simple-gantt/shared/tasks-node';
 import type { Prisma as PrismaType } from '@prisma/client';
 import { prisma } from '../../platform/prisma';
 import {
+	bumpTaskVersions,
 	countProjectMembersByUserIds,
 	createTaskAssignees,
-	createTaskHistoryRecord,
+	createTaskPredecessors,
 	createTaskRecord,
 	deleteTaskByIdInProject,
+	findDependentTaskIds,
 	findProjectById,
 	findTaskByIdInProject,
 	findTaskByIdOrThrow,
-	findTaskPredecessorInProject,
-	findTaskUpdatedAt,
-	listTaskIdsByProjectId,
-	listTaskHistoryByTaskIdInProject,
+	listProjectTaskScheduleNodes,
+	listTaskSortOrdersByProjectId,
 	listTasksByProjectId,
 	nextTaskSortOrder,
 	replaceTaskAssignees,
-	type TaskHistoryRecord,
+	replaceTaskPredecessors,
+	type TaskScheduleNode,
 	type TaskWithAssignees,
+	updateTaskDates,
+	updateTaskForImport,
 	updateTaskSortOrder,
-	updateTaskWhereUpdatedAt,
-	updateTaskWithoutLock,
+	updateTaskWhereVersion,
 	type DbClient
 } from './repository';
 
@@ -39,6 +47,27 @@ export class ProjectNotFoundError extends Error {}
  */
 export class TaskOptimisticLockError extends Error {}
 
+type MutableScheduleNode = {
+	id: string;
+	startDate: string;
+	endDate: string;
+	predecessorIds: string[];
+};
+
+type PlannedImportOperation = {
+	item: ImportTaskItem;
+	existingTask: TaskWithAssignees | null;
+	targetId: string;
+	resolvedPredecessorIds: string[];
+};
+
+export type ImportTasksUseCaseResult = {
+	importedCount: number;
+	createdCount: number;
+	updatedCount: number;
+	tasks: TaskWithAssignees[];
+};
+
 /**
  * project が存在することを保証したうえで task 一覧を返す。
  * 存在しない project と「task が 0 件」を明確に区別するための入口。
@@ -49,8 +78,8 @@ export async function listTasksUseCase(projectId: string): Promise<TaskWithAssig
 }
 
 /**
- * task 本体・担当者関連・依存関係を 1 トランザクションで確定し、
- * 中途半端な作成状態を残さないようにする。
+ * task 本体・担当者関連・複数先行依存を 1 トランザクションで確定し、
+ * Finish-to-Start（先行タスク終了日の翌日以降開始）を検証する。
  */
 export async function createTaskUseCase(
 	projectId: string,
@@ -59,13 +88,25 @@ export async function createTaskUseCase(
 	return prisma.$transaction(async (tx) => {
 		await assertProjectExists(projectId, tx);
 		await assertAssigneesBelongToProject(projectId, payload.assigneeIds, tx);
-		await assertPredecessorConstraints(
-			{
-				projectId,
-				predecessorTaskId: payload.predecessorTaskId
-			},
-			tx
-		);
+
+		const predecessorTaskIds = [...new Set(payload.predecessorTaskIds)];
+		if (predecessorTaskIds.length > 0) {
+			const projectNodes = await listProjectTaskScheduleNodes(projectId, tx);
+			const nodeById = new Map(projectNodes.map((node) => [node.id, node]));
+			for (const predecessorId of predecessorTaskIds) {
+				const predecessor = nodeById.get(predecessorId);
+				if (!predecessor) {
+					throw new TaskModelValidationError(
+						'predecessorTaskIds に同一 project 外または存在しない task が含まれます。'
+					);
+				}
+				if (payload.startDate <= predecessor.endDate) {
+					throw new TaskModelValidationError(
+						'開始日は先行タスクの終了日の翌日以降にしてください。'
+					);
+				}
+			}
+		}
 
 		const sortOrder = payload.sortOrder ?? (await nextTaskSortOrder(projectId, tx));
 		const task = await createTaskRecord(
@@ -77,45 +118,20 @@ export async function createTaskUseCase(
 				startDate: payload.startDate,
 				endDate: payload.endDate,
 				progress: payload.progress,
-				sortOrder,
-				predecessorTaskId: payload.predecessorTaskId
+				sortOrder
 			},
 			tx
 		);
 
 		await createTaskAssignees(task.id, payload.assigneeIds, tx);
-		const created = await findTaskByIdOrThrow(task.id, tx);
-		await createTaskHistoryRecord(
-			{
-				taskId: created.id,
-				projectId: created.projectId,
-				action: 'created',
-				changedFields: [
-					'title',
-					'note',
-					'startDate',
-					'endDate',
-					'progress',
-					'assigneeIds',
-					'predecessorTaskId'
-				],
-				title: created.title,
-				note: created.note,
-				startDate: created.startDate,
-				endDate: created.endDate,
-				progress: created.progress,
-				assigneeIds: created.assignees.map((assignee) => assignee.userId),
-				predecessorTaskId: created.predecessorTaskId
-			},
-			tx
-		);
-		return created;
+		await createTaskPredecessors(task.id, predecessorTaskIds, tx);
+		return findTaskByIdOrThrow(task.id, tx);
 	});
 }
 
 /**
- * 楽観ロックと業務制約検証をまとめて適用し、
- * 同時更新と不正な依存関係の双方から task を保護する。
+ * 楽観ロックと業務制約検証（DAG循環禁止・FS開始日制約・後続自動シフト）を
+ * 1トランザクションで適用する。
  */
 export async function updateTaskUseCase(
 	projectId: string,
@@ -130,8 +146,7 @@ export async function updateTaskUseCase(
 			return null;
 		}
 
-		const expectedUpdatedAt = new Date(payload.updatedAt);
-		if (existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+		if (existing.version !== payload.version) {
 			throw new TaskOptimisticLockError(
 				'task は他ユーザーによって更新されました。再読み込みして再度お試しください。'
 			);
@@ -146,63 +161,57 @@ export async function updateTaskUseCase(
 		}
 		const nextProgress = payload.progress ?? existing.progress;
 		const nextSortOrder = payload.sortOrder ?? existing.sortOrder;
-		const nextPredecessorTaskId =
-			payload.predecessorTaskId !== undefined
-				? payload.predecessorTaskId
-				: existing.predecessorTaskId;
+
 		const existingAssigneeIds = existing.assignees.map((assignee) => assignee.userId);
-		const nextAssigneeIds = payload.assigneeIds ?? existingAssigneeIds;
+		const nextAssigneeIds =
+			payload.assigneeIds !== undefined ? [...new Set(payload.assigneeIds)] : existingAssigneeIds;
 		const assigneeIdsChanged =
 			payload.assigneeIds !== undefined && !isSameIdList(existingAssigneeIds, nextAssigneeIds);
-		const changedFields: string[] = [];
+
+		const existingPredecessorIds = existing.predecessors.map((entry) => entry.predecessorTaskId);
+		const nextPredecessorIds =
+			payload.predecessorTaskIds !== undefined
+				? [...new Set(payload.predecessorTaskIds)]
+				: existingPredecessorIds;
+		const predecessorIdsChanged =
+			payload.predecessorTaskIds !== undefined &&
+			!isSameIdList(existingPredecessorIds, nextPredecessorIds);
+
 		const taskFieldsChanged =
 			nextTitle !== existing.title ||
 			nextNote !== existing.note ||
 			nextStartDate !== existing.startDate ||
 			nextEndDate !== existing.endDate ||
 			nextProgress !== existing.progress ||
-			nextSortOrder !== existing.sortOrder ||
-			nextPredecessorTaskId !== existing.predecessorTaskId;
-		if (nextTitle !== existing.title) {
-			changedFields.push('title');
-		}
-		if (nextNote !== existing.note) {
-			changedFields.push('note');
-		}
-		if (nextStartDate !== existing.startDate) {
-			changedFields.push('startDate');
-		}
-		if (nextEndDate !== existing.endDate) {
-			changedFields.push('endDate');
-		}
-		if (nextProgress !== existing.progress) {
-			changedFields.push('progress');
-		}
-		if (nextSortOrder !== existing.sortOrder) {
-			changedFields.push('sortOrder');
-		}
-		if (nextPredecessorTaskId !== existing.predecessorTaskId) {
-			changedFields.push('predecessorTaskId');
-		}
-		if (assigneeIdsChanged) {
-			changedFields.push('assigneeIds');
-		}
+			nextSortOrder !== existing.sortOrder;
 
 		if (payload.assigneeIds !== undefined) {
-			await assertAssigneesBelongToProject(projectId, payload.assigneeIds, tx);
+			const existingAssigneeSet = new Set(existingAssigneeIds);
+			const addedAssigneeIds = nextAssigneeIds.filter((userId) => !existingAssigneeSet.has(userId));
+			await assertAssigneesBelongToProject(projectId, addedAssigneeIds, tx);
 		}
 
-		await assertPredecessorConstraints(
-			{
-				projectId,
-				taskId,
-				predecessorTaskId: nextPredecessorTaskId
-			},
-			tx
-		);
+		if (nextPredecessorIds.includes(taskId)) {
+			throw new TaskModelValidationError('自分自身を先行タスクには設定できません。');
+		}
 
-		if (!taskFieldsChanged && !assigneeIdsChanged) {
+		if (!taskFieldsChanged && !assigneeIdsChanged && !predecessorIdsChanged) {
 			return existing;
+		}
+
+		const projectNodes = await listProjectTaskScheduleNodes(projectId, tx);
+		const { nodesById, successorsById, topoOrder } = buildValidatedScheduleGraph(projectNodes, {
+			id: taskId,
+			startDate: nextStartDate,
+			endDate: nextEndDate,
+			predecessorIds: nextPredecessorIds
+		});
+
+		for (const predecessorId of nextPredecessorIds) {
+			const predecessor = nodesById.get(predecessorId)!;
+			if (nextStartDate <= predecessor.endDate) {
+				throw new TaskModelValidationError('開始日は先行タスクの終了日の翌日以降にしてください。');
+			}
 		}
 
 		const updateData: PrismaType.TaskUncheckedUpdateManyInput = taskFieldsChanged
@@ -212,148 +221,513 @@ export async function updateTaskUseCase(
 					startDate: nextStartDate,
 					endDate: nextEndDate,
 					progress: nextProgress,
-					sortOrder: nextSortOrder,
-					predecessorTaskId: nextPredecessorTaskId
+					sortOrder: nextSortOrder
 				}
 			: {
-					// Relation-only updates must still advance optimistic-lock token.
 					updatedAt: new Date()
 				};
 
-		const updatedCount = await updateTaskWhereUpdatedAt(
+		const updatedCount = await updateTaskWhereVersion(
 			{
 				projectId,
 				taskId,
-				expectedUpdatedAt,
+				expectedVersion: payload.version,
 				data: updateData
 			},
 			tx
 		);
 
 		if (updatedCount === 0) {
-			const latestUpdatedAt = await findTaskUpdatedAt(projectId, taskId, tx);
-			if (!latestUpdatedAt) {
+			const latest = await findTaskByIdInProject(projectId, taskId, tx);
+			if (!latest) {
 				return null;
 			}
 
-			if (latestUpdatedAt.getTime() !== expectedUpdatedAt.getTime()) {
-				throw new TaskOptimisticLockError(
-					'task は他ユーザーによって更新されました。再読み込みして再度お試しください。'
-				);
-			}
-
-			const fallbackUpdatedCount = await updateTaskWithoutLock(
-				{
-					projectId,
-					taskId,
-					data: updateData
-				},
-				tx
+			throw new TaskOptimisticLockError(
+				'task は他ユーザーによって更新されました。再読み込みして再度お試しください。'
 			);
-
-			if (fallbackUpdatedCount === 0) {
-				return null;
-			}
 		}
 
 		if (assigneeIdsChanged) {
 			await replaceTaskAssignees(taskId, nextAssigneeIds, tx);
 		}
 
-		const updated = await findTaskByIdOrThrow(taskId, tx);
-		await createTaskHistoryRecord(
-			{
-				taskId: updated.id,
-				projectId: updated.projectId,
-				action: 'updated',
-				changedFields,
-				title: updated.title,
-				note: updated.note,
-				startDate: updated.startDate,
-				endDate: updated.endDate,
-				progress: updated.progress,
-				assigneeIds: updated.assignees.map((assignee) => assignee.userId),
-				predecessorTaskId: updated.predecessorTaskId
-			},
-			tx
-		);
+		if (predecessorIdsChanged) {
+			await replaceTaskPredecessors(taskId, nextPredecessorIds, tx);
+		}
 
-		return updated;
+		const reachableIds = findReachableSuccessors([taskId], successorsById);
+		await shiftSuccessorsInTopoOrder(reachableIds, nodesById, topoOrder, tx);
+
+		return findTaskByIdOrThrow(taskId, tx);
 	});
 }
 
 /**
- * task 削除を idempotent に扱い、呼び出し側が存在有無を真偽値で判定できるようにする。
+ * CSV / XLSX 一括取込を 1 トランザクションで Upsert（ID一致は更新、新規は作成）し、
+ * 先行タスク参照解決・DAG 循環検証・FS 制約・後続自動シフトを一括適用する。
+ */
+export async function importTasksUseCase(
+	projectId: string,
+	items: ImportTaskItem[]
+): Promise<ImportTasksUseCaseResult> {
+	if (items.length === 0) {
+		throw new TaskModelValidationError('取込対象のタスクがありません。');
+	}
+
+	return prisma.$transaction(async (tx) => {
+		await assertProjectExists(projectId, tx);
+
+		const existingTasks = await listTasksByProjectId(projectId, tx);
+		const existingById = new Map(existingTasks.map((task) => [task.id, task]));
+		const seenSourceIds = new Set<string>();
+		const sourceToTargetId = new Map<string, string>();
+		const addedAssigneeIdsToVerify = new Set<string>();
+
+		const operations: PlannedImportOperation[] = items.map((item) => {
+			if (item.startDate > item.endDate) {
+				throw new TaskModelValidationError('startDate は endDate 以下にしてください。');
+			}
+
+			const sourceTaskId = item.taskId?.trim() || null;
+			if (sourceTaskId) {
+				if (seenSourceIds.has(sourceTaskId)) {
+					throw new TaskModelValidationError(`taskId "${sourceTaskId}" が重複しています。`);
+				}
+				seenSourceIds.add(sourceTaskId);
+			}
+
+			const existingTask = sourceTaskId ? (existingById.get(sourceTaskId) ?? null) : null;
+			const targetId = existingTask ? existingTask.id : crypto.randomUUID();
+			if (sourceTaskId) {
+				sourceToTargetId.set(sourceTaskId, targetId);
+			}
+
+			const existingAssigneeSet = new Set(
+				existingTask ? existingTask.assignees.map((assignee) => assignee.userId) : []
+			);
+			for (const userId of item.assigneeIds) {
+				if (!existingAssigneeSet.has(userId)) {
+					addedAssigneeIdsToVerify.add(userId);
+				}
+			}
+
+			return {
+				item,
+				existingTask,
+				targetId,
+				resolvedPredecessorIds: []
+			};
+		});
+
+		await assertAssigneesBelongToProject(projectId, [...addedAssigneeIdsToVerify], tx);
+
+		for (const operation of operations) {
+			const resolvedIds: string[] = [];
+			for (const rawPredId of operation.item.predecessorTaskIds) {
+				const mappedId = sourceToTargetId.get(rawPredId);
+				const resolvedId = mappedId ?? (existingById.has(rawPredId) ? rawPredId : null);
+				if (!resolvedId) {
+					throw new TaskModelValidationError(
+						'predecessorTaskIds に同一 project 外または存在しない task が含まれます。'
+					);
+				}
+				resolvedIds.push(resolvedId);
+			}
+			operation.resolvedPredecessorIds = [...new Set(resolvedIds)];
+			if (operation.resolvedPredecessorIds.includes(operation.targetId)) {
+				throw new TaskModelValidationError('自分自身を先行タスクには設定できません。');
+			}
+		}
+
+		const nodesById = new Map<string, MutableScheduleNode>();
+		for (const task of existingTasks) {
+			nodesById.set(task.id, {
+				id: task.id,
+				startDate: task.startDate,
+				endDate: task.endDate,
+				predecessorIds: task.predecessors.map((entry) => entry.predecessorTaskId)
+			});
+		}
+		for (const operation of operations) {
+			nodesById.set(operation.targetId, {
+				id: operation.targetId,
+				startDate: operation.item.startDate,
+				endDate: operation.item.endDate,
+				predecessorIds: [...operation.resolvedPredecessorIds]
+			});
+		}
+
+		const { successorsById, topoOrder } = sortScheduleGraphTopologically(nodesById);
+		const importedTargetIds = new Set(operations.map((operation) => operation.targetId));
+		const updatedTargetIds = operations
+			.filter((operation) => operation.existingTask !== null)
+			.map((operation) => operation.targetId);
+		const reachableFromUpdated = findReachableSuccessors(updatedTargetIds, successorsById);
+		const cascadedUpdates: Array<{ taskId: string; startDate: string; endDate: string }> = [];
+
+		for (const nodeId of topoOrder) {
+			const node = nodesById.get(nodeId)!;
+			const maxPredEnd = getMaxPredecessorEndDate(node, nodesById);
+			if (!maxPredEnd) {
+				continue;
+			}
+
+			if (importedTargetIds.has(nodeId)) {
+				if (node.startDate <= maxPredEnd) {
+					throw new TaskModelValidationError(
+						'開始日は先行タスクの終了日の翌日以降にしてください。'
+					);
+				}
+			} else if (reachableFromUpdated.has(nodeId)) {
+				const requiredStart = addDays(maxPredEnd, 1);
+				if (node.startDate < requiredStart) {
+					const duration = Math.max(0, diffDays(node.startDate, node.endDate));
+					const shiftedStart = requiredStart;
+					const shiftedEnd = addDays(shiftedStart, duration);
+					node.startDate = shiftedStart;
+					node.endDate = shiftedEnd;
+					cascadedUpdates.push({
+						taskId: nodeId,
+						startDate: shiftedStart,
+						endDate: shiftedEnd
+					});
+				}
+			}
+		}
+
+		let nextSort = await nextTaskSortOrder(projectId, tx);
+		let createdCount = 0;
+		let updatedCount = 0;
+		const createdOperations: PlannedImportOperation[] = [];
+		const changedUpdateOperations: Array<{
+			operation: PlannedImportOperation;
+			assigneesChanged: boolean;
+			predecessorsChanged: boolean;
+		}> = [];
+
+		for (const operation of operations) {
+			const { existingTask, item } = operation;
+			if (!existingTask) {
+				await createTaskRecord(
+					{
+						id: operation.targetId,
+						projectId,
+						title: item.title,
+						note: item.note,
+						startDate: item.startDate,
+						endDate: item.endDate,
+						progress: item.progress,
+						sortOrder: nextSort
+					},
+					tx
+				);
+				nextSort += 1;
+				createdCount += 1;
+				createdOperations.push(operation);
+				continue;
+			}
+
+			updatedCount += 1;
+			const existingAssigneeIds = existingTask.assignees.map((assignee) => assignee.userId);
+			const existingPredecessorIds = existingTask.predecessors.map(
+				(predecessor) => predecessor.predecessorTaskId
+			);
+			const scalarChanged =
+				item.title !== existingTask.title ||
+				item.note !== existingTask.note ||
+				item.startDate !== existingTask.startDate ||
+				item.endDate !== existingTask.endDate ||
+				item.progress !== existingTask.progress;
+			const assigneesChanged = !isSameIdList(existingAssigneeIds, item.assigneeIds);
+			const predecessorsChanged = !isSameIdList(
+				existingPredecessorIds,
+				operation.resolvedPredecessorIds
+			);
+
+			if (!scalarChanged && !assigneesChanged && !predecessorsChanged) {
+				continue;
+			}
+
+			await updateTaskForImport(
+				{
+					taskId: existingTask.id,
+					title: item.title,
+					note: item.note,
+					startDate: item.startDate,
+					endDate: item.endDate,
+					progress: item.progress
+				},
+				tx
+			);
+			changedUpdateOperations.push({
+				operation,
+				assigneesChanged,
+				predecessorsChanged
+			});
+		}
+
+		for (const operation of createdOperations) {
+			await createTaskAssignees(operation.targetId, operation.item.assigneeIds, tx);
+			await createTaskPredecessors(operation.targetId, operation.resolvedPredecessorIds, tx);
+		}
+
+		for (const entry of changedUpdateOperations) {
+			if (entry.assigneesChanged) {
+				await replaceTaskAssignees(entry.operation.targetId, entry.operation.item.assigneeIds, tx);
+			}
+			if (entry.predecessorsChanged) {
+				await replaceTaskPredecessors(
+					entry.operation.targetId,
+					entry.operation.resolvedPredecessorIds,
+					tx
+				);
+			}
+		}
+
+		for (const shift of cascadedUpdates) {
+			await updateTaskDates(
+				shift.taskId,
+				{
+					startDate: shift.startDate,
+					endDate: shift.endDate
+				},
+				tx
+			);
+		}
+
+		return {
+			importedCount: operations.length,
+			createdCount,
+			updatedCount,
+			tasks: await listTasksByProjectId(projectId, tx)
+		};
+	});
+}
+
+/**
+ * task 削除を idempotent に扱い、カスケード削除された後続タスクの version を更新して
+ * ポーリングクライアントや楽観ロックが依存解除を検知できるようにする。
  */
 export async function deleteTaskUseCase(projectId: string, taskId: string): Promise<boolean> {
 	return prisma.$transaction(async (tx) => {
 		await assertProjectExists(projectId, tx);
-		const existing = await findTaskByIdInProject(projectId, taskId, tx);
-		if (!existing) {
-			return false;
-		}
-
+		const dependentTaskIds = await findDependentTaskIds(taskId, tx);
 		const deletedCount = await deleteTaskByIdInProject(projectId, taskId, tx);
-		if (deletedCount === 0) {
-			return false;
+		if (deletedCount > 0 && dependentTaskIds.length > 0) {
+			await bumpTaskVersions(dependentTaskIds, tx);
 		}
-
-		await createTaskHistoryRecord(
-			{
-				taskId: existing.id,
-				projectId: existing.projectId,
-				action: 'deleted',
-				changedFields: ['deleted'],
-				title: existing.title,
-				note: existing.note,
-				startDate: existing.startDate,
-				endDate: existing.endDate,
-				progress: existing.progress,
-				assigneeIds: existing.assignees.map((assignee) => assignee.userId),
-				predecessorTaskId: existing.predecessorTaskId
-			},
-			tx
-		);
-		return true;
+		return deletedCount > 0;
 	});
 }
 
-export async function listTaskHistoryUseCase(
-	projectId: string,
-	taskId: string
-): Promise<TaskHistoryRecord[]> {
-	await assertProjectExists(projectId);
-	return listTaskHistoryByTaskIdInProject(projectId, taskId);
-}
-
 /**
- * 並び替え入力を全 task の完全順序として検証してから反映する。
- * 欠落や重複を許すと sortOrder の整合性が壊れるため、全件一致を必須にする。
+ * 並び替え入力を全 task の完全順序として検証したうえで、
+ * sortOrder が変化した行のみを更新し、楽観ロック version や無関係行を変更しない。
  */
 export async function reorderTasksUseCase(
 	projectId: string,
 	ids: string[]
 ): Promise<TaskWithAssignees[]> {
-	await assertProjectExists(projectId);
-
 	await prisma.$transaction(async (tx) => {
-		const taskIds = new Set(await listTaskIdsByProjectId(projectId, tx));
-		if (taskIds.size !== ids.length) {
+		await assertProjectExists(projectId, tx);
+
+		const currentTasks = await listTaskSortOrdersByProjectId(projectId, tx);
+		if (currentTasks.length !== ids.length) {
 			throw new TaskModelValidationError('ids の件数が task 件数と一致しません。');
 		}
 
+		const sortOrderById = new Map(currentTasks.map((task) => [task.id, task.sortOrder]));
 		for (const id of ids) {
-			if (!taskIds.has(id)) {
+			if (!sortOrderById.has(id)) {
 				throw new TaskModelValidationError(`task not found: ${id}`);
 			}
 		}
 
 		for (const [index, id] of ids.entries()) {
-			await updateTaskSortOrder(id, index, tx);
+			if (sortOrderById.get(id) !== index) {
+				await updateTaskSortOrder(id, index, tx);
+			}
 		}
 	});
 
 	return listTasksByProjectId(projectId);
+}
+
+/**
+ * project 内全タスクの依存グラフを構築し、存在チェックと循環参照チェックを行う。
+ */
+function buildValidatedScheduleGraph(
+	projectNodes: TaskScheduleNode[],
+	targetOverride: MutableScheduleNode
+): {
+	nodesById: Map<string, MutableScheduleNode>;
+	successorsById: Map<string, string[]>;
+	topoOrder: string[];
+} {
+	const nodesById = new Map<string, MutableScheduleNode>();
+	for (const node of projectNodes) {
+		nodesById.set(node.id, {
+			id: node.id,
+			startDate: node.startDate,
+			endDate: node.endDate,
+			predecessorIds: node.predecessors.map((entry) => entry.predecessorTaskId)
+		});
+	}
+	nodesById.set(targetOverride.id, {
+		id: targetOverride.id,
+		startDate: targetOverride.startDate,
+		endDate: targetOverride.endDate,
+		predecessorIds: [...targetOverride.predecessorIds]
+	});
+
+	for (const predecessorId of targetOverride.predecessorIds) {
+		if (!nodesById.has(predecessorId)) {
+			throw new TaskModelValidationError(
+				'predecessorTaskIds に同一 project 外または存在しない task が含まれます。'
+			);
+		}
+	}
+
+	const { successorsById, topoOrder } = sortScheduleGraphTopologically(nodesById);
+	return {
+		nodesById,
+		successorsById,
+		topoOrder
+	};
+}
+
+/**
+ * DAG 上で Kahn のアルゴリズムによりトポロジカル順を構築し、循環を検出する。
+ */
+function sortScheduleGraphTopologically(nodesById: ReadonlyMap<string, MutableScheduleNode>): {
+	successorsById: Map<string, string[]>;
+	topoOrder: string[];
+} {
+	const successorsById = new Map<string, string[]>();
+	const inDegree = new Map<string, number>();
+	for (const nodeId of nodesById.keys()) {
+		successorsById.set(nodeId, []);
+		inDegree.set(nodeId, 0);
+	}
+
+	for (const node of nodesById.values()) {
+		let validPredCount = 0;
+		for (const predecessorId of node.predecessorIds) {
+			const successors = successorsById.get(predecessorId);
+			if (successors) {
+				successors.push(node.id);
+				validPredCount += 1;
+			}
+		}
+		inDegree.set(node.id, validPredCount);
+	}
+
+	const queue: string[] = [];
+	for (const [nodeId, degree] of inDegree.entries()) {
+		if (degree === 0) {
+			queue.push(nodeId);
+		}
+	}
+
+	const topoOrder: string[] = [];
+	while (queue.length > 0) {
+		const currentId = queue.shift()!;
+		topoOrder.push(currentId);
+		for (const successorId of successorsById.get(currentId) ?? []) {
+			const nextDegree = (inDegree.get(successorId) ?? 0) - 1;
+			inDegree.set(successorId, nextDegree);
+			if (nextDegree === 0) {
+				queue.push(successorId);
+			}
+		}
+	}
+
+	if (topoOrder.length < nodesById.size) {
+		throw new TaskModelValidationError('循環依存になるため設定できません。');
+	}
+
+	return {
+		successorsById,
+		topoOrder
+	};
+}
+
+function findReachableSuccessors(
+	rootIds: readonly string[],
+	successorsById: ReadonlyMap<string, string[]>
+): Set<string> {
+	const reachable = new Set<string>();
+	const bfsQueue: string[] = [];
+	for (const rootId of rootIds) {
+		for (const nextId of successorsById.get(rootId) ?? []) {
+			bfsQueue.push(nextId);
+		}
+	}
+
+	while (bfsQueue.length > 0) {
+		const currentId = bfsQueue.shift()!;
+		if (reachable.has(currentId)) {
+			continue;
+		}
+		reachable.add(currentId);
+		for (const nextId of successorsById.get(currentId) ?? []) {
+			bfsQueue.push(nextId);
+		}
+	}
+
+	return reachable;
+}
+
+function getMaxPredecessorEndDate(
+	node: MutableScheduleNode,
+	nodesById: ReadonlyMap<string, MutableScheduleNode>
+): string {
+	let maxPredEnd = '';
+	for (const predecessorId of node.predecessorIds) {
+		const predecessor = nodesById.get(predecessorId);
+		if (predecessor && predecessor.endDate > maxPredEnd) {
+			maxPredEnd = predecessor.endDate;
+		}
+	}
+	return maxPredEnd;
+}
+
+/**
+ * 更新対象タスクに後続するタスクをトポロジカル順で辿り、
+ * Finish-to-Start に違反している後続タスクを期間維持のまま後方シフトする。
+ */
+async function shiftSuccessorsInTopoOrder(
+	reachable: ReadonlySet<string>,
+	nodesById: Map<string, MutableScheduleNode>,
+	topoOrder: readonly string[],
+	db: DbClient
+): Promise<void> {
+	if (reachable.size === 0) {
+		return;
+	}
+
+	for (const nodeId of topoOrder) {
+		if (!reachable.has(nodeId)) {
+			continue;
+		}
+
+		const node = nodesById.get(nodeId)!;
+		const maxPredEnd = getMaxPredecessorEndDate(node, nodesById);
+		if (!maxPredEnd) {
+			continue;
+		}
+
+		const requiredStart = addDays(maxPredEnd, 1);
+		if (node.startDate < requiredStart) {
+			const duration = Math.max(0, diffDays(node.startDate, node.endDate));
+			const shiftedStart = requiredStart;
+			const shiftedEnd = addDays(shiftedStart, duration);
+			node.startDate = shiftedStart;
+			node.endDate = shiftedEnd;
+			await updateTaskDates(nodeId, { startDate: shiftedStart, endDate: shiftedEnd }, db);
+		}
+	}
 }
 
 /**
@@ -364,7 +738,7 @@ function normalizeIdList(values: string[]): string[] {
 }
 
 /**
- * 担当者更新で不要な書き換えを避けるため、集合として同一かを判定する。
+ * 担当者や先行タスク更新で不要な書き換えを避けるため、集合として同一かを判定する。
  */
 function isSameIdList(left: string[], right: string[]): boolean {
 	const normalizedLeft = normalizeIdList(left);
@@ -383,7 +757,7 @@ function isSameIdList(left: string[], right: string[]): boolean {
 }
 
 /**
- * 不正 userId の混入を task 更新時点で遮断し、担当者関連の整合性を守る。
+ * 新規割り当て userId が有効なプロジェクト参加メンバーであることを検証する。
  */
 async function assertAssigneesBelongToProject(
 	projectId: string,
@@ -407,72 +781,5 @@ async function assertProjectExists(projectId: string, db: DbClient = prisma): Pr
 	const project = await findProjectById(projectId, db);
 	if (!project) {
 		throw new ProjectNotFoundError(`project not found: ${projectId}`);
-	}
-}
-
-/**
- * 先行タスクの連鎖を辿って循環参照を検知し、スケジュール計算不能な状態を防ぐ。
- */
-async function assertNoDependencyCycle(
-	params: {
-		projectId: string;
-		taskId: string;
-		predecessorTaskId: string;
-	},
-	db: DbClient = prisma
-): Promise<void> {
-	const seen = new Set<string>([params.taskId]);
-	let cursor: string | null = params.predecessorTaskId;
-
-	while (cursor) {
-		if (seen.has(cursor)) {
-			throw new TaskModelValidationError('依存関係が循環しています。');
-		}
-
-		seen.add(cursor);
-		const next = await findTaskPredecessorInProject(params.projectId, cursor, db);
-		if (!next) {
-			return;
-		}
-		cursor = next.predecessorTaskId;
-	}
-}
-
-/**
- * 先行タスク制約を一箇所で検証し、
- * 「自己参照」「存在しない参照」「循環参照」を更新前に排除する。
- */
-async function assertPredecessorConstraints(
-	params: {
-		projectId: string;
-		taskId?: string;
-		predecessorTaskId: string | null;
-	},
-	db: DbClient = prisma
-): Promise<void> {
-	const { projectId, taskId, predecessorTaskId } = params;
-
-	if (!predecessorTaskId) {
-		return;
-	}
-
-	if (taskId && predecessorTaskId === taskId) {
-		throw new TaskModelValidationError('先行タスクに自分自身は指定できません。');
-	}
-
-	const predecessor = await findTaskPredecessorInProject(projectId, predecessorTaskId, db);
-	if (!predecessor) {
-		throw new TaskModelValidationError('先行タスクが見つかりません。');
-	}
-
-	if (taskId) {
-		await assertNoDependencyCycle(
-			{
-				projectId,
-				taskId,
-				predecessorTaskId
-			},
-			db
-		);
 	}
 }

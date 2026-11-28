@@ -1,6 +1,12 @@
-import type { CreateTaskInput, Project, Task, UpdateTaskInput, User } from '$lib/data/tasks/repo';
-import type { TaskImportDraft } from './import';
-export type { TaskImportDraft } from './import';
+import type {
+	CreateTaskInput,
+	ImportTaskItem,
+	ImportTasksResult as RepoImportTasksResult,
+	Project,
+	Task,
+	UpdateTaskInput,
+	User
+} from '$lib/data/tasks/repo';
 
 export type ModalMode = 'create' | 'edit';
 
@@ -11,6 +17,7 @@ export type GanttTasksStore = {
 	update: (projectId: string, id: string, input: UpdateTaskInput) => Promise<Task>;
 	remove: (projectId: string, id: string) => Promise<void>;
 	reorder: (projectId: string, ids: string[]) => Promise<Task[]>;
+	importTasks: (projectId: string, items: ImportTaskItem[]) => Promise<RepoImportTasksResult>;
 };
 
 export type InitializeProjectResult =
@@ -153,7 +160,7 @@ export async function submitTaskAction(params: {
 
 		const updatePayload: UpdateTaskInput = {
 			...createInput,
-			updatedAt: sourceTask.updatedAt
+			version: sourceTask.version
 		};
 		const updated = await store.update(projectId, editingTaskId, updatePayload);
 		return {
@@ -187,13 +194,13 @@ export async function commitTaskDateRangeAction(params: {
 	taskId: string;
 	startDate: string;
 	endDate: string;
-	updatedAt: string;
+	version: number;
 }): Promise<CommitTaskDateRangeResult> {
 	try {
 		const updated = await params.store.update(params.projectId, params.taskId, {
 			startDate: params.startDate,
 			endDate: params.endDate,
-			updatedAt: params.updatedAt
+			version: params.version
 		});
 		return {
 			kind: 'ok',
@@ -208,11 +215,11 @@ export async function commitTaskDateRangeAction(params: {
 }
 
 export async function importTasksAction(params: {
-	store: Pick<GanttTasksStore, 'create' | 'update'>;
+	store: Pick<GanttTasksStore, 'importTasks'>;
 	projectId: string;
-	drafts: readonly TaskImportDraft[];
+	items: readonly ImportTaskItem[];
 }): Promise<ImportTasksResult> {
-	const { store, projectId, drafts } = params;
+	const { store, projectId, items } = params;
 
 	if (projectId.trim().length === 0) {
 		return {
@@ -220,52 +227,18 @@ export async function importTasksAction(params: {
 			message: 'プロジェクトを選択してください。'
 		};
 	}
-	if (drafts.length === 0) {
+	if (items.length === 0) {
 		return {
 			kind: 'error',
 			message: '取込対象のタスクがありません。'
 		};
 	}
 
-	type CreatedRow = {
-		draft: TaskImportDraft;
-		createdTask: Task;
-	};
-
 	try {
-		const createdRows: CreatedRow[] = [];
-		const createdBySourceId = new Map<string, Task>();
-
-		for (const draft of drafts) {
-			const createdTask = await store.create(projectId, draft.createInput);
-			createdRows.push({
-				draft,
-				createdTask
-			});
-			if (draft.sourceTaskId) {
-				createdBySourceId.set(draft.sourceTaskId, createdTask);
-			}
-		}
-
-		for (const row of createdRows) {
-			const predecessorId = row.draft.predecessorSourceTaskId;
-			if (!predecessorId) {
-				continue;
-			}
-			const predecessorTaskId = createdBySourceId.get(predecessorId)?.id ?? predecessorId;
-			const updatedTask = await store.update(projectId, row.createdTask.id, {
-				updatedAt: row.createdTask.updatedAt,
-				predecessorTaskId
-			});
-			row.createdTask = updatedTask;
-			if (row.draft.sourceTaskId) {
-				createdBySourceId.set(row.draft.sourceTaskId, updatedTask);
-			}
-		}
-
+		const result = await store.importTasks(projectId, [...items]);
 		return {
 			kind: 'ok',
-			importedCount: createdRows.length
+			importedCount: result.importedCount
 		};
 	} catch (error) {
 		return {

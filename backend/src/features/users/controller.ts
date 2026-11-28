@@ -5,7 +5,6 @@ import { toApiUser, toApiUserSummary } from '../../api/serializers';
 import { readJson } from '../../http/utils';
 import {
 	createUserUseCase,
-	deleteUserUseCase,
 	listUsersUseCase,
 	listUserSummariesUseCase,
 	updateUserUseCase,
@@ -63,20 +62,6 @@ export async function updateUserController(c: Context) {
 			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'user not found' });
 		}
 		return c.json(toApiUser(updated));
-	} catch (error) {
-		handleUserValidationError(error);
-	}
-}
-
-export async function deleteUserController(c: Context) {
-	const userId = c.req.param('id');
-
-	try {
-		const deleted = await deleteUserUseCase(userId);
-		if (!deleted) {
-			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'user not found' });
-		}
-		return c.body(null, HTTP_STATUS.NO_CONTENT);
 	} catch (error) {
 		handleUserValidationError(error);
 	}

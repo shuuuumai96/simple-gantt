@@ -1,15 +1,14 @@
 import type { Prisma as PrismaType } from '@prisma/client';
-import { logger } from '../../platform/logger';
 import { prisma } from '../../platform/prisma';
 import {
 	taskInclude,
 	type DbClient,
-	type PredecessorTaskRecord,
+	type TaskScheduleNode,
 	type TaskWithAssignees
 } from './repository-types';
 
 export { taskInclude };
-export type { DbClient, PredecessorTaskRecord, TaskWithAssignees };
+export type { DbClient, TaskScheduleNode, TaskWithAssignees };
 
 export type TaskRecord = {
 	id: string;
@@ -20,85 +19,8 @@ export type TaskRecord = {
 	endDate: string;
 	progress: number;
 	sortOrder: number;
-	predecessorTaskId: string | null;
+	version: number;
 	updatedAt: Date;
-};
-
-export type TaskHistoryAction = 'created' | 'updated' | 'deleted';
-
-export type TaskHistoryRecord = {
-	id: string;
-	taskId: string;
-	projectId: string;
-	action: TaskHistoryAction;
-	changedFields: string[];
-	title: string;
-	note: string;
-	startDate: string;
-	endDate: string;
-	progress: number;
-	assigneeIds: string[];
-	predecessorTaskId: string | null;
-	createdAt: Date;
-};
-
-type TaskHistoryDelegate = {
-	create: (args: {
-		data: {
-			id: string;
-			taskId: string;
-			projectId: string;
-			action: string;
-			changedFields: string;
-			title: string;
-			note: string;
-			startDate: string;
-			endDate: string;
-			progress: number;
-			assigneeIds: string;
-			predecessorTaskId: string | null;
-		};
-	}) => Promise<{
-		id: string;
-		taskId: string;
-		projectId: string;
-		action: string;
-		changedFields: string;
-		title: string;
-		note: string;
-		startDate: string;
-		endDate: string;
-		progress: number;
-		assigneeIds: string;
-		predecessorTaskId: string | null;
-		createdAt: Date;
-	}>;
-	findMany: (args: {
-		where: {
-			projectId: string;
-			taskId: string;
-		};
-		orderBy: Array<{
-			createdAt?: 'desc' | 'asc';
-			id?: 'desc' | 'asc';
-		}>;
-	}) => Promise<
-		Array<{
-			id: string;
-			taskId: string;
-			projectId: string;
-			action: string;
-			changedFields: string;
-			title: string;
-			note: string;
-			startDate: string;
-			endDate: string;
-			progress: number;
-			assigneeIds: string;
-			predecessorTaskId: string | null;
-			createdAt: Date;
-		}>
-	>;
 };
 
 export async function findProjectById(
@@ -138,7 +60,6 @@ export async function createTaskRecord(
 		endDate: string;
 		progress: number;
 		sortOrder: number;
-		predecessorTaskId: string | null;
 	},
 	db: DbClient = prisma
 ): Promise<TaskRecord> {
@@ -151,8 +72,7 @@ export async function createTaskRecord(
 			startDate: params.startDate,
 			endDate: params.endDate,
 			progress: params.progress,
-			sortOrder: params.sortOrder,
-			predecessorTaskId: params.predecessorTaskId
+			sortOrder: params.sortOrder
 		}
 	});
 
@@ -165,7 +85,7 @@ export async function createTaskRecord(
 		endDate: created.endDate,
 		progress: created.progress,
 		sortOrder: created.sortOrder,
-		predecessorTaskId: created.predecessorTaskId,
+		version: created.version,
 		updatedAt: created.updatedAt
 	};
 }
@@ -187,145 +107,60 @@ export async function createTaskAssignees(
 	});
 }
 
-function parseStringArrayOrEmpty(value: string): string[] {
-	try {
-		const parsed = JSON.parse(value) as unknown;
-		if (!Array.isArray(parsed)) {
-			return [];
-		}
-		return parsed.filter((item): item is string => typeof item === 'string');
-	} catch {
-		return [];
-	}
-}
-
-function toTaskHistoryRecord(row: {
-	id: string;
-	taskId: string;
-	projectId: string;
-	action: string;
-	changedFields: string;
-	title: string;
-	note: string;
-	startDate: string;
-	endDate: string;
-	progress: number;
-	assigneeIds: string;
-	predecessorTaskId: string | null;
-	createdAt: Date;
-}): TaskHistoryRecord {
-	return {
-		id: row.id,
-		taskId: row.taskId,
-		projectId: row.projectId,
-		action: row.action as TaskHistoryAction,
-		changedFields: parseStringArrayOrEmpty(row.changedFields),
-		title: row.title,
-		note: row.note,
-		startDate: row.startDate,
-		endDate: row.endDate,
-		progress: row.progress,
-		assigneeIds: parseStringArrayOrEmpty(row.assigneeIds),
-		predecessorTaskId: row.predecessorTaskId,
-		createdAt: row.createdAt
-	};
-}
-
-export async function createTaskHistoryRecord(
-	params: {
-		taskId: string;
-		projectId: string;
-		action: TaskHistoryAction;
-		changedFields: string[];
-		title: string;
-		note: string;
-		startDate: string;
-		endDate: string;
-		progress: number;
-		assigneeIds: string[];
-		predecessorTaskId: string | null;
-	},
-	db: DbClient = prisma
-): Promise<TaskHistoryRecord | null> {
-	const delegate = resolveTaskHistoryDelegate(db);
-	if (!delegate) {
-		return null;
-	}
-
-	try {
-		const created = await delegate.create({
-			data: {
-				id: crypto.randomUUID(),
-				taskId: params.taskId,
-				projectId: params.projectId,
-				action: params.action,
-				changedFields: JSON.stringify(params.changedFields),
-				title: params.title,
-				note: params.note,
-				startDate: params.startDate,
-				endDate: params.endDate,
-				progress: params.progress,
-				assigneeIds: JSON.stringify(params.assigneeIds),
-				predecessorTaskId: params.predecessorTaskId
-			}
-		});
-
-		return toTaskHistoryRecord(created);
-	} catch (error) {
-		if (isMissingTableError(error)) {
-			logger.warn({ err: error }, 'taskHistory table is missing; skip history logging');
-			return null;
-		}
-		throw error;
-	}
-}
-
-export async function listTaskHistoryByTaskIdInProject(
-	projectId: string,
+export async function createTaskPredecessors(
 	taskId: string,
+	predecessorTaskIds: string[],
 	db: DbClient = prisma
-): Promise<TaskHistoryRecord[]> {
-	const delegate = resolveTaskHistoryDelegate(db);
-	if (!delegate) {
-		return [];
+): Promise<void> {
+	if (predecessorTaskIds.length === 0) {
+		return;
 	}
 
-	try {
-		const rows = await delegate.findMany({
-			where: {
-				projectId,
-				taskId
-			},
-			orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
-		});
-		return rows.map(toTaskHistoryRecord);
-	} catch (error) {
-		if (isMissingTableError(error)) {
-			logger.warn({ err: error }, 'taskHistory table is missing; return empty history');
-			return [];
+	await db.taskDependency.createMany({
+		data: predecessorTaskIds.map((predecessorTaskId) => ({
+			taskId,
+			predecessorTaskId
+		}))
+	});
+}
+
+export async function replaceTaskPredecessors(
+	taskId: string,
+	predecessorTaskIds: string[],
+	db: DbClient = prisma
+): Promise<void> {
+	await db.taskDependency.deleteMany({
+		where: {
+			taskId
 		}
-		throw error;
-	}
+	});
+
+	await createTaskPredecessors(taskId, predecessorTaskIds, db);
 }
 
-function resolveTaskHistoryDelegate(db: DbClient): TaskHistoryDelegate | null {
-	const maybeDb = db as unknown as { taskHistory?: TaskHistoryDelegate };
-	const delegate = maybeDb.taskHistory;
-	if (!delegate) {
-		return null;
-	}
-	if (typeof delegate.create !== 'function' || typeof delegate.findMany !== 'function') {
-		return null;
-	}
-	return delegate;
-}
-
-function isMissingTableError(error: unknown): boolean {
-	if (!error || typeof error !== 'object') {
-		return false;
-	}
-	const maybe = error as { code?: unknown };
-	return maybe.code === 'P2021';
+export async function listProjectTaskScheduleNodes(
+	projectId: string,
+	db: DbClient = prisma
+): Promise<TaskScheduleNode[]> {
+	return db.task.findMany({
+		where: {
+			projectId
+		},
+		select: {
+			id: true,
+			startDate: true,
+			endDate: true,
+			predecessors: {
+				select: {
+					predecessorTaskId: true
+				},
+				orderBy: {
+					predecessorTaskId: 'asc'
+				}
+			}
+		},
+		orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }]
+	});
 }
 
 export async function findTaskByIdInProject(
@@ -354,37 +189,6 @@ export async function findTaskByIdOrThrow(
 	});
 }
 
-export async function findTaskPredecessorInProject(
-	projectId: string,
-	taskId: string,
-	db: DbClient = prisma
-): Promise<PredecessorTaskRecord | null> {
-	return db.task.findFirst({
-		where: {
-			id: taskId,
-			projectId
-		},
-		select: {
-			id: true,
-			predecessorTaskId: true
-		}
-	});
-}
-
-export async function countUsersByIds(userIds: string[], db: DbClient = prisma): Promise<number> {
-	if (userIds.length === 0) {
-		return 0;
-	}
-
-	return db.user.count({
-		where: {
-			id: {
-				in: userIds
-			}
-		}
-	});
-}
-
 export async function countProjectMembersByUserIds(
 	projectId: string,
 	userIds: string[],
@@ -399,6 +203,9 @@ export async function countProjectMembersByUserIds(
 			projectId,
 			userId: {
 				in: userIds
+			},
+			user: {
+				isArchived: false
 			}
 		}
 	});
@@ -417,11 +224,11 @@ export async function nextTaskSortOrder(projectId: string, db: DbClient = prisma
 	return (result._max.sortOrder ?? -1) + 1;
 }
 
-export async function updateTaskWhereUpdatedAt(
+export async function updateTaskWhereVersion(
 	params: {
 		projectId: string;
 		taskId: string;
-		expectedUpdatedAt: Date;
+		expectedVersion: number;
 		data: PrismaType.TaskUncheckedUpdateManyInput;
 	},
 	db: DbClient = prisma
@@ -430,49 +237,99 @@ export async function updateTaskWhereUpdatedAt(
 		where: {
 			id: params.taskId,
 			projectId: params.projectId,
-			updatedAt: params.expectedUpdatedAt
+			version: params.expectedVersion
 		},
-		data: params.data
-	});
-
-	return updated.count;
-}
-
-export async function updateTaskWithoutLock(
-	params: {
-		projectId: string;
-		taskId: string;
-		data: PrismaType.TaskUncheckedUpdateManyInput;
-	},
-	db: DbClient = prisma
-): Promise<number> {
-	const updated = await db.task.updateMany({
-		where: {
-			id: params.taskId,
-			projectId: params.projectId
-		},
-		data: params.data
-	});
-
-	return updated.count;
-}
-
-export async function findTaskUpdatedAt(
-	projectId: string,
-	taskId: string,
-	db: DbClient = prisma
-): Promise<Date | null> {
-	const latest = await db.task.findFirst({
-		where: {
-			id: taskId,
-			projectId
-		},
-		select: {
-			updatedAt: true
+		data: {
+			...params.data,
+			version: {
+				increment: 1
+			}
 		}
 	});
 
-	return latest?.updatedAt ?? null;
+	return updated.count;
+}
+
+export async function updateTaskForImport(
+	params: {
+		taskId: string;
+		title: string;
+		note: string;
+		startDate: string;
+		endDate: string;
+		progress: number;
+	},
+	db: DbClient = prisma
+): Promise<void> {
+	await db.task.update({
+		where: {
+			id: params.taskId
+		},
+		data: {
+			title: params.title,
+			note: params.note,
+			startDate: params.startDate,
+			endDate: params.endDate,
+			progress: params.progress,
+			version: {
+				increment: 1
+			}
+		}
+	});
+}
+
+export async function updateTaskDates(
+	taskId: string,
+	dates: { startDate: string; endDate: string },
+	db: DbClient = prisma
+): Promise<void> {
+	await db.task.update({
+		where: {
+			id: taskId
+		},
+		data: {
+			startDate: dates.startDate,
+			endDate: dates.endDate,
+			version: {
+				increment: 1
+			}
+		}
+	});
+}
+
+export async function findDependentTaskIds(
+	predecessorTaskId: string,
+	db: DbClient = prisma
+): Promise<string[]> {
+	const rows = await db.taskDependency.findMany({
+		where: {
+			predecessorTaskId
+		},
+		select: {
+			taskId: true
+		}
+	});
+
+	return rows.map((row) => row.taskId);
+}
+
+export async function bumpTaskVersions(taskIds: string[], db: DbClient = prisma): Promise<void> {
+	if (taskIds.length === 0) {
+		return;
+	}
+
+	await db.task.updateMany({
+		where: {
+			id: {
+				in: taskIds
+			}
+		},
+		data: {
+			version: {
+				increment: 1
+			}
+		}
+	});
 }
 
 export async function replaceTaskAssignees(
@@ -513,20 +370,19 @@ export async function deleteTaskByIdInProject(
 	return deleted.count;
 }
 
-export async function listTaskIdsByProjectId(
+export async function listTaskSortOrdersByProjectId(
 	projectId: string,
 	db: DbClient = prisma
-): Promise<string[]> {
-	return (
-		await db.task.findMany({
-			where: {
-				projectId
-			},
-			select: {
-				id: true
-			}
-		})
-	).map((task) => task.id);
+): Promise<Array<{ id: string; sortOrder: number }>> {
+	return db.task.findMany({
+		where: {
+			projectId
+		},
+		select: {
+			id: true,
+			sortOrder: true
+		}
+	});
 }
 
 export async function updateTaskSortOrder(

@@ -26,6 +26,7 @@ function userFixture(id: string): User {
 	return {
 		id,
 		name: id,
+		isArchived: false,
 		updatedAt: '2026-02-20T00:00:00.000Z'
 	};
 }
@@ -40,9 +41,10 @@ function taskFixture(id: string, projectId: string, overrides: Partial<Task> = {
 		endDate: '2026-02-21',
 		progress: 0,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...overrides
 	};
 }
@@ -54,10 +56,15 @@ function createRepoMock(overrides: Partial<TasksRepo> = {}): TasksRepo {
 		listProjectMembers: vi.fn().mockResolvedValue([userFixture('user-1')]),
 		setProjectMembers: vi.fn(),
 		list: vi.fn().mockResolvedValue([taskFixture('task-1', 'project-1')]),
-		listTaskHistory: vi.fn().mockResolvedValue([]),
 		create: vi.fn().mockResolvedValue(taskFixture('task-1', 'project-1')),
 		update: vi.fn().mockResolvedValue(taskFixture('task-1', 'project-1')),
 		reorder: vi.fn().mockResolvedValue([taskFixture('task-1', 'project-1')]),
+		importTasks: vi.fn().mockResolvedValue({
+			importedCount: 1,
+			createdCount: 1,
+			updatedCount: 0,
+			tasks: [taskFixture('task-1', 'project-1')]
+		}),
 		remove: vi.fn().mockResolvedValue(undefined),
 		listProjectSummaries: vi.fn().mockResolvedValue([]),
 		createProject: vi.fn(),
@@ -67,7 +74,6 @@ function createRepoMock(overrides: Partial<TasksRepo> = {}): TasksRepo {
 		listUserSummaries: vi.fn().mockResolvedValue([]),
 		createUser: vi.fn(),
 		updateUser: vi.fn(),
-		removeUser: vi.fn(),
 		...overrides
 	};
 }
@@ -90,10 +96,10 @@ describe('tasksStore', () => {
 				}
 				return deferredB.promise;
 			}),
-			listTaskHistory: vi.fn().mockResolvedValue([]),
 			create: vi.fn(),
 			update: vi.fn(),
 			reorder: vi.fn(),
+			importTasks: vi.fn(),
 			remove: vi.fn(),
 			listProjectSummaries: vi.fn(),
 			createProject: vi.fn(),
@@ -102,8 +108,7 @@ describe('tasksStore', () => {
 			removeProject: vi.fn(),
 			listUserSummaries: vi.fn(),
 			createUser: vi.fn(),
-			updateUser: vi.fn(),
-			removeUser: vi.fn()
+			updateUser: vi.fn()
 		} satisfies TasksRepo;
 
 		const store = createTasksStore(repo);
@@ -187,19 +192,21 @@ describe('tasksStore', () => {
 		expect(get(store.projectMembers)).toEqual(refreshedMembers);
 	});
 
-	it('refresh should ignore stale results and detect assignee array changes', async () => {
+	it('refresh should ignore stale results and detect assignee and version changes', async () => {
 		const deferredA = createDeferred<Task[]>();
 		const deferredB = createDeferred<Task[]>();
 		const nextProjectCTasks = [
-			[taskFixture('task-b', 'project-b', { assigneeIds: ['user-1'] })],
+			[taskFixture('task-b', 'project-b', { assigneeIds: ['user-1'], version: 1 })],
 			[
 				taskFixture('task-b', 'project-b', {
-					assigneeIds: ['user-1', 'user-2']
+					assigneeIds: ['user-1', 'user-2'],
+					version: 1
 				})
 			],
 			[
 				taskFixture('task-b', 'project-b', {
-					assigneeIds: ['user-2', 'user-3']
+					assigneeIds: ['user-2', 'user-3'],
+					version: 2
 				})
 			]
 		];
@@ -240,6 +247,7 @@ describe('tasksStore', () => {
 
 		await store.refresh('project-c');
 		expect(get(store)[0]?.assigneeIds).toEqual(['user-2', 'user-3']);
+		expect(get(store)[0]?.version).toBe(2);
 
 		unsubscribe();
 	});
@@ -249,6 +257,7 @@ describe('tasksStore', () => {
 		const updatedTask = {
 			...createdTask,
 			title: '更新済み',
+			version: 2,
 			updatedAt: '2026-03-02T00:00:00.000Z'
 		};
 		const repo = createRepoMock({
@@ -270,11 +279,11 @@ describe('tasksStore', () => {
 			endDate: createdTask.endDate,
 			progress: createdTask.progress,
 			assigneeIds: createdTask.assigneeIds,
-			predecessorTaskId: createdTask.predecessorTaskId
+			predecessorTaskIds: createdTask.predecessorTaskIds
 		};
 		const updateInput = {
 			...createInput,
-			updatedAt: createdTask.updatedAt,
+			version: createdTask.version,
 			title: updatedTask.title
 		};
 
@@ -291,16 +300,41 @@ describe('tasksStore', () => {
 		expect(get(store)).toEqual([]);
 	});
 
-	it('reorder should update the task store without triggering a full reload', async () => {
+	it('reorder and importTasks should update the task store without triggering a full reload', async () => {
 		const reordered = [taskFixture('task-2', 'project-1'), taskFixture('task-1', 'project-1')];
+		const importedResult = {
+			importedCount: 2,
+			createdCount: 1,
+			updatedCount: 1,
+			tasks: [
+				taskFixture('task-1', 'project-1', { version: 2 }),
+				taskFixture('task-3', 'project-1', { sortOrder: 1 })
+			]
+		};
 		const repo = createRepoMock({
-			reorder: vi.fn().mockResolvedValue(reordered)
+			reorder: vi.fn().mockResolvedValue(reordered),
+			importTasks: vi.fn().mockResolvedValue(importedResult)
 		});
 		const store = createTasksStore(repo);
 
 		await expect(store.reorder('project-1', ['task-2', 'task-1'])).resolves.toEqual(reordered);
-
 		expect(get(store)).toEqual(reordered);
+
+		await expect(
+			store.importTasks('project-1', [
+				{
+					taskId: 'task-1',
+					title: '更新',
+					note: '',
+					startDate: '2026-02-20',
+					endDate: '2026-02-21',
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: []
+				}
+			])
+		).resolves.toEqual(importedResult);
+		expect(get(store)).toEqual(importedResult.tasks);
 		expect(repo.list).not.toHaveBeenCalled();
 	});
 

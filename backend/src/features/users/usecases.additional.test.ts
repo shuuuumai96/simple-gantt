@@ -1,31 +1,41 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+	txMock,
+	prismaMock,
 	createUserRecordMock,
-	deleteUserByIdMock,
-	findUserAssigneeCountByIdMock,
+	deleteProjectMembershipsByUserIdMock,
 	findUserByIdMock,
 	findUserUpdatedAtByIdMock,
 	listUsersMock,
 	listUsersWithTaskCountMock,
 	updateUserByIdMock,
 	updateUserWhereUpdatedAtMock
-} = vi.hoisted(() => ({
-	createUserRecordMock: vi.fn(),
-	deleteUserByIdMock: vi.fn(),
-	findUserAssigneeCountByIdMock: vi.fn(),
-	findUserByIdMock: vi.fn(),
-	findUserUpdatedAtByIdMock: vi.fn(),
-	listUsersMock: vi.fn(),
-	listUsersWithTaskCountMock: vi.fn(),
-	updateUserByIdMock: vi.fn(),
-	updateUserWhereUpdatedAtMock: vi.fn()
+} = vi.hoisted(() => {
+	const txMock = { tx: true };
+	return {
+		txMock,
+		prismaMock: {
+			$transaction: vi.fn()
+		},
+		createUserRecordMock: vi.fn(),
+		deleteProjectMembershipsByUserIdMock: vi.fn(),
+		findUserByIdMock: vi.fn(),
+		findUserUpdatedAtByIdMock: vi.fn(),
+		listUsersMock: vi.fn(),
+		listUsersWithTaskCountMock: vi.fn(),
+		updateUserByIdMock: vi.fn(),
+		updateUserWhereUpdatedAtMock: vi.fn()
+	};
+});
+
+vi.mock('../../platform/prisma', () => ({
+	prisma: prismaMock
 }));
 
 vi.mock('./repository', () => ({
 	createUserRecord: createUserRecordMock,
-	deleteUserById: deleteUserByIdMock,
-	findUserAssigneeCountById: findUserAssigneeCountByIdMock,
+	deleteProjectMembershipsByUserId: deleteProjectMembershipsByUserIdMock,
 	findUserById: findUserByIdMock,
 	findUserUpdatedAtById: findUserUpdatedAtByIdMock,
 	listUsers: listUsersMock,
@@ -39,12 +49,16 @@ import { updateUserUseCase } from './usecases';
 describe('users usecases additional coverage', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		prismaMock.$transaction.mockImplementation(async (callback: (tx: unknown) => unknown) =>
+			callback(txMock)
+		);
 	});
 
-	it('updateUserUseCase should treat an undefined name as a no-op', async () => {
+	it('updateUserUseCase should treat undefined name and isArchived as a no-op', async () => {
 		const existing = {
 			id: 'user-1',
 			name: '既存',
+			isArchived: false,
 			updatedAt: new Date('2026-03-01T00:00:00.000Z')
 		};
 		findUserByIdMock.mockResolvedValueOnce(existing);
@@ -61,12 +75,14 @@ describe('users usecases additional coverage', () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '既存',
+			isArchived: false,
 			updatedAt: new Date('2026-03-01T00:00:00.000Z')
 		});
 		updateUserWhereUpdatedAtMock.mockResolvedValueOnce(1);
 		updateUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '更新後',
+			isArchived: false,
 			updatedAt: new Date('2026-03-02T00:00:00.000Z')
 		});
 
@@ -78,6 +94,7 @@ describe('users usecases additional coverage', () => {
 		).resolves.toEqual({
 			id: 'user-1',
 			name: '更新後',
+			isArchived: false,
 			updatedAt: new Date('2026-03-02T00:00:00.000Z')
 		});
 	});
@@ -86,6 +103,7 @@ describe('users usecases additional coverage', () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '既存',
+			isArchived: false,
 			updatedAt: new Date('2026-03-01T00:00:00.000Z')
 		});
 		updateUserWhereUpdatedAtMock.mockResolvedValueOnce(0);

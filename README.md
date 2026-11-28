@@ -16,13 +16,13 @@
 ### 主な機能
 
 - ガント画面でのタスク作成/編集/削除
-- タスクの並び替え、日付変更、進捗管理
-- 依存タスク (predecessor) の設定
+- タスクの並び替え、日付変更（後続タスクの自動シフト対応）、進捗管理
+- 複数先行タスクの Finish-to-Start 依存設定
 - 担当ユーザーの割り当て
 - タスクの絞り込み (検索・担当者・ステータス・期間)
-- CSV / Excel (`.xlsx`) へのエクスポート
-- プロジェクト管理画面 (`/projects`)
-- ユーザー管理画面 (`/users`)
+- CSV / Excel (`.xlsx`) の一括取込 (ID一致更新/新規作成の Upsert・1トランザクション) / エクスポート
+- プロジェクト管理画面 (`/admin/projects`)
+- ユーザー管理画面 (`/admin/users`, アーカイブ対応)
 - プロジェクトメンバー管理 (担当者候補をプロジェクト単位で制御)
 
 ## セットアップ
@@ -156,10 +156,9 @@ LOG_LEVEL=info
 - `CORS_ORIGIN` はカンマ区切りで複数指定できます。
 - `.env` を変更したら backend の再起動が必要です。
 
-2. `frontend/.env` を API 利用にする
+2. `frontend/.env` を設定する
 
 ```env
-VITE_TASKS_DATA_SOURCE=api
 VITE_API_BASE_URL="http://<SERVER_IP>:8787"
 VITE_SYNC_POLL_INTERVAL_MS=15000
 ```
@@ -214,9 +213,9 @@ Prisma のスキーマはリポジトリ直下の `prisma/schema.prisma` を参�
 
 `shared/src/tasks.ts` に共通スキーマと型があります。
 
-- `Task`, `User`
+- `Task`, `User`, `ImportTaskItem`, `ImportTasksResult`
 - `CreateTaskInput`, `UpdateTaskInput`
-- `createTaskSchema`, `updateTaskSchema`, `reorderTasksSchema`
+- `createTaskSchema`, `updateTaskSchema`, `reorderTasksSchema`, `importTasksSchema`
 
 frontend と backend の両方から `@simple-gantt/shared/tasks` を import して利用します。
 

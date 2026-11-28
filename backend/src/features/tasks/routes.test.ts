@@ -6,7 +6,7 @@ const {
 	updateTaskUseCaseMock,
 	deleteTaskUseCaseMock,
 	reorderTasksUseCaseMock,
-	listTaskHistoryUseCaseMock,
+	importTasksUseCaseMock,
 	ProjectNotFoundErrorMock,
 	TaskModelValidationErrorMock,
 	TaskOptimisticLockErrorMock
@@ -21,7 +21,7 @@ const {
 		updateTaskUseCaseMock: vi.fn(),
 		deleteTaskUseCaseMock: vi.fn(),
 		reorderTasksUseCaseMock: vi.fn(),
-		listTaskHistoryUseCaseMock: vi.fn(),
+		importTasksUseCaseMock: vi.fn(),
 		ProjectNotFoundErrorMock,
 		TaskModelValidationErrorMock,
 		TaskOptimisticLockErrorMock
@@ -34,7 +34,7 @@ vi.mock('./usecases', () => ({
 	updateTaskUseCase: updateTaskUseCaseMock,
 	deleteTaskUseCase: deleteTaskUseCaseMock,
 	reorderTasksUseCase: reorderTasksUseCaseMock,
-	listTaskHistoryUseCase: listTaskHistoryUseCaseMock,
+	importTasksUseCase: importTasksUseCaseMock,
 	ProjectNotFoundError: ProjectNotFoundErrorMock,
 	TaskModelValidationError: TaskModelValidationErrorMock,
 	TaskOptimisticLockError: TaskOptimisticLockErrorMock
@@ -68,9 +68,10 @@ describe('task routes', () => {
 				endDate: '2026-02-21',
 				progress: 20,
 				sortOrder: 0,
-				predecessorTaskId: null,
+				version: 1,
 				updatedAt: new Date('2026-02-20T00:00:00.000Z'),
-				assignees: [{ userId: 'user-1' }]
+				assignees: [{ userId: 'user-1' }],
+				predecessors: [{ predecessorTaskId: 'task-0' }]
 			}
 		]);
 
@@ -88,55 +89,13 @@ describe('task routes', () => {
 				endDate: '2026-02-21',
 				progress: 20,
 				sortOrder: 0,
-				predecessorTaskId: null,
+				version: 1,
+				predecessorTaskIds: ['task-0'],
 				updatedAt: '2026-02-20T00:00:00.000Z',
 				assigneeIds: ['user-1']
 			}
 		]);
 		expect(listTasksUseCaseMock).toHaveBeenCalledWith('project-1');
-	});
-
-	it('GET /api/tasks/:id/history should return task history rows', async () => {
-		listTaskHistoryUseCaseMock.mockResolvedValueOnce([
-			{
-				id: 'history-1',
-				taskId: 'task-1',
-				projectId: 'project-1',
-				action: 'updated',
-				changedFields: ['title'],
-				title: '更新後タスク',
-				note: '',
-				startDate: '2026-02-20',
-				endDate: '2026-02-21',
-				progress: 40,
-				assigneeIds: ['user-1'],
-				predecessorTaskId: null,
-				createdAt: new Date('2026-02-21T00:00:00.000Z')
-			}
-		]);
-
-		const response = await createApp().request('/api/tasks/task-1/history?projectId=project-1');
-		const body = await response.json();
-
-		expect(response.status).toBe(200);
-		expect(body).toEqual([
-			{
-				id: 'history-1',
-				taskId: 'task-1',
-				projectId: 'project-1',
-				action: 'updated',
-				changedFields: ['title'],
-				title: '更新後タスク',
-				note: '',
-				startDate: '2026-02-20',
-				endDate: '2026-02-21',
-				progress: 40,
-				assigneeIds: ['user-1'],
-				predecessorTaskId: null,
-				createdAt: '2026-02-21T00:00:00.000Z'
-			}
-		]);
-		expect(listTaskHistoryUseCaseMock).toHaveBeenCalledWith('project-1', 'task-1');
 	});
 
 	it('POST /api/tasks should create task', async () => {
@@ -149,9 +108,10 @@ describe('task routes', () => {
 			endDate: '2026-02-22',
 			progress: 0,
 			sortOrder: 1,
-			predecessorTaskId: null,
+			version: 1,
 			updatedAt: new Date('2026-02-21T00:00:00.000Z'),
-			assignees: [{ userId: 'user-2' }]
+			assignees: [{ userId: 'user-2' }],
+			predecessors: []
 		});
 
 		const response = await createApp().request('/api/tasks?projectId=project-1', {
@@ -166,7 +126,7 @@ describe('task routes', () => {
 				endDate: '2026-02-22',
 				progress: 0,
 				assigneeIds: ['user-2'],
-				predecessorTaskId: null
+				predecessorTaskIds: []
 			})
 		});
 		const body = await response.json();
@@ -181,7 +141,8 @@ describe('task routes', () => {
 			endDate: '2026-02-22',
 			progress: 0,
 			sortOrder: 1,
-			predecessorTaskId: null,
+			version: 1,
+			predecessorTaskIds: [],
 			updatedAt: '2026-02-21T00:00:00.000Z',
 			assigneeIds: ['user-2']
 		});
@@ -218,7 +179,7 @@ describe('task routes', () => {
 			},
 			body: JSON.stringify({
 				title: '更新',
-				updatedAt: '2026-02-20T00:00:00.000Z'
+				version: 1
 			})
 		});
 		const body = await response.json();
@@ -226,6 +187,85 @@ describe('task routes', () => {
 		expect(response.status).toBe(409);
 		expect(body).toEqual({
 			error: 'task は他ユーザーによって更新されました。再読み込みして再度お試しください。'
+		});
+	});
+
+	it('POST /api/tasks/import should return upsert summary and serialized tasks', async () => {
+		importTasksUseCaseMock.mockResolvedValueOnce({
+			importedCount: 1,
+			createdCount: 0,
+			updatedCount: 1,
+			tasks: [
+				{
+					id: 'task-1',
+					projectId: 'project-1',
+					title: '設計（更新）',
+					note: '',
+					startDate: '2026-02-20',
+					endDate: '2026-02-21',
+					progress: 50,
+					sortOrder: 0,
+					version: 2,
+					updatedAt: new Date('2026-02-21T00:00:00.000Z'),
+					assignees: [{ userId: 'user-1' }],
+					predecessors: []
+				}
+			]
+		});
+
+		const response = await createApp().request('/api/tasks/import?projectId=project-1', {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify({
+				items: [
+					{
+						taskId: 'task-1',
+						title: '設計（更新）',
+						startDate: '2026-02-20',
+						endDate: '2026-02-21',
+						progress: 50,
+						assigneeIds: ['user-1'],
+						predecessorTaskIds: []
+					}
+				]
+			})
+		});
+
+		expect(response.status).toBe(200);
+		expect(importTasksUseCaseMock).toHaveBeenCalledWith('project-1', [
+			{
+				taskId: 'task-1',
+				title: '設計（更新）',
+				startDate: '2026-02-20',
+				endDate: '2026-02-21',
+				progress: 50,
+				note: '',
+				assigneeIds: ['user-1'],
+				predecessorTaskIds: []
+			}
+		]);
+		await expect(response.json()).resolves.toEqual({
+			importedCount: 1,
+			createdCount: 0,
+			updatedCount: 1,
+			tasks: [
+				{
+					id: 'task-1',
+					projectId: 'project-1',
+					title: '設計（更新）',
+					note: '',
+					startDate: '2026-02-20',
+					endDate: '2026-02-21',
+					progress: 50,
+					sortOrder: 0,
+					version: 2,
+					updatedAt: '2026-02-21T00:00:00.000Z',
+					assigneeIds: ['user-1'],
+					predecessorTaskIds: []
+				}
+			]
 		});
 	});
 });

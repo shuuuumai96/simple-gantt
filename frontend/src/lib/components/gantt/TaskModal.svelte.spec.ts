@@ -4,8 +4,8 @@ import type { Task, User } from '$lib/data/tasks/repo';
 import TaskModal from './TaskModal.svelte';
 
 const users: User[] = [
-	{ id: 'user-1', name: '伊藤', updatedAt: '2026-03-01T00:00:00.000Z' },
-	{ id: 'user-2', name: '佐藤', updatedAt: '2026-03-01T00:00:00.000Z' }
+	{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' },
+	{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' }
 ];
 
 const tasks: Task[] = [
@@ -18,22 +18,38 @@ const tasks: Task[] = [
 		endDate: '2026-03-03',
 		progress: 20,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null
+		predecessorTaskIds: []
 	},
 	{
 		id: 'task-2',
 		projectId: 'project-1',
-		title: '実装',
+		title: '設計',
 		note: '',
 		startDate: '2026-03-04',
 		endDate: '2026-03-06',
 		progress: 0,
 		sortOrder: 1,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null
+		predecessorTaskIds: []
+	},
+	{
+		id: 'task-3',
+		projectId: 'project-1',
+		title: '後続実装',
+		note: '',
+		startDate: '2026-03-07',
+		endDate: '2026-03-09',
+		progress: 0,
+		sortOrder: 2,
+		version: 1,
+		updatedAt: '2026-03-01T00:00:00.000Z',
+		assigneeIds: [],
+		predecessorTaskIds: ['task-1']
 	}
 ];
 
@@ -46,9 +62,11 @@ function renderModal(
 		startDate: string;
 		endDate: string;
 		progress: number;
+		users: readonly User[];
+		allUsers: readonly User[];
 		currentTaskId: string | null;
 		assigneeIds: string[];
-		predecessorTaskId: string;
+		predecessorTaskIds: string[];
 		error: string;
 		isSubmitting: boolean;
 		onClose: () => void;
@@ -59,7 +77,7 @@ function renderModal(
 		onEndDateChange: (value: string) => void;
 		onProgressChange: (value: number) => void;
 		onToggleAssignee: (userId: string) => void;
-		onPredecessorChange: (taskId: string) => void;
+		onTogglePredecessor: (taskId: string) => void;
 	}> = {}
 ) {
 	return render(TaskModal, {
@@ -75,7 +93,7 @@ function renderModal(
 			tasks,
 			currentTaskId: 'task-1',
 			assigneeIds: ['user-1'],
-			predecessorTaskId: '',
+			predecessorTaskIds: [],
 			error: '',
 			isSubmitting: false,
 			onClose: vi.fn(),
@@ -86,7 +104,7 @@ function renderModal(
 			onEndDateChange: vi.fn(),
 			onProgressChange: vi.fn(),
 			onToggleAssignee: vi.fn(),
-			onPredecessorChange: vi.fn(),
+			onTogglePredecessor: vi.fn(),
 			...props
 		}
 	});
@@ -101,21 +119,28 @@ describe('TaskModal.svelte', () => {
 		expect(view.container.querySelector('[role="dialog"]')).toBeNull();
 	});
 
-	it('should render derived assignee/predecessor state and error feedback', () => {
+	it('should exclude self and downstream successors from predecessors and show retained archived assignees', () => {
+		const archivedUser: User = {
+			id: 'user-archived',
+			name: '退職者',
+			isArchived: true,
+			updatedAt: '2026-03-01T00:00:00.000Z'
+		};
 		const view = renderModal({
+			allUsers: [...users, archivedUser],
+			assigneeIds: ['user-1', 'user-archived'],
 			error: '保存に失敗しました。'
 		});
 
 		expect(view.container.textContent).toContain('タスク編集');
 		expect(view.container.textContent).toContain('伊藤');
+		expect(view.container.textContent).toContain('退職者 (アーカイブ済み)');
 		expect(view.container.textContent).toContain('保存に失敗しました。');
 
-		const predecessorOptions = [
-			...view.container.querySelectorAll('select[name="taskPredecessorTaskId"] option')
-		].map((option) => option.textContent?.trim());
-		expect(predecessorOptions).toContain('なし');
-		expect(predecessorOptions).toContain('実装 (end: 2026-03-06, 0%)');
-		expect(predecessorOptions).not.toContain('要件確認 (end: 2026-03-03, 20%)');
+		const predecessorValues = [
+			...view.container.querySelectorAll('input[name="taskPredecessorTaskIds"]')
+		].map((input) => (input as HTMLInputElement).value);
+		expect(predecessorValues).toEqual(['task-2']);
 	});
 
 	it('should forward field changes, checkbox toggles, submit, and close actions', () => {
@@ -127,7 +152,7 @@ describe('TaskModal.svelte', () => {
 		const onEndDateChange = vi.fn();
 		const onProgressChange = vi.fn();
 		const onToggleAssignee = vi.fn();
-		const onPredecessorChange = vi.fn();
+		const onTogglePredecessor = vi.fn();
 		const view = renderModal({
 			onClose,
 			onSubmit,
@@ -137,7 +162,7 @@ describe('TaskModal.svelte', () => {
 			onEndDateChange,
 			onProgressChange,
 			onToggleAssignee,
-			onPredecessorChange,
+			onTogglePredecessor,
 			isSubmitting: true
 		});
 
@@ -146,13 +171,17 @@ describe('TaskModal.svelte', () => {
 		const startDateInput = view.container.querySelector('input[name="taskStartDate"]');
 		const endDateInput = view.container.querySelector('input[name="taskEndDate"]');
 		const progressInput = view.container.querySelector('input[name="taskProgress"]');
-		const predecessorSelect = view.container.querySelector('select[name="taskPredecessorTaskId"]');
-		const assigneeCheckbox = view.container.querySelector('input[type="checkbox"][value="user-2"]');
+		const predecessorCheckbox = view.container.querySelector(
+			'input[name="taskPredecessorTaskIds"][value="task-2"]'
+		);
+		const assigneeCheckbox = view.container.querySelector(
+			'input[name="taskAssigneeIds"][value="user-2"]'
+		);
 		const form = view.container.querySelector('form');
 		const backdrop = view.container.querySelector('[role="presentation"]');
 		const closeButton = view.container.querySelector('button[aria-label="close"]');
 		const saveButton = [...view.container.querySelectorAll('button')].find(
-			(button) => button.textContent?.trim() === 'Saving...'
+			(button) => button.textContent?.trim() === '保存中...'
 		);
 
 		if (
@@ -161,7 +190,7 @@ describe('TaskModal.svelte', () => {
 			!(startDateInput instanceof HTMLInputElement) ||
 			!(endDateInput instanceof HTMLInputElement) ||
 			!(progressInput instanceof HTMLInputElement) ||
-			!(predecessorSelect instanceof HTMLSelectElement) ||
+			!(predecessorCheckbox instanceof HTMLInputElement) ||
 			!(assigneeCheckbox instanceof HTMLInputElement) ||
 			!(form instanceof HTMLFormElement) ||
 			!(backdrop instanceof HTMLDivElement) ||
@@ -181,8 +210,8 @@ describe('TaskModal.svelte', () => {
 		endDateInput.dispatchEvent(new Event('input', { bubbles: true }));
 		progressInput.value = '55';
 		progressInput.dispatchEvent(new Event('input', { bubbles: true }));
-		predecessorSelect.value = 'task-2';
-		predecessorSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		predecessorCheckbox.checked = true;
+		predecessorCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
 		assigneeCheckbox.checked = true;
 		assigneeCheckbox.dispatchEvent(new Event('change', { bubbles: true }));
 		form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
@@ -195,7 +224,7 @@ describe('TaskModal.svelte', () => {
 		expect(onStartDateChange).toHaveBeenCalledWith('2026-03-10');
 		expect(onEndDateChange).toHaveBeenCalledWith('2026-03-12');
 		expect(onProgressChange).toHaveBeenCalledWith(55);
-		expect(onPredecessorChange).toHaveBeenCalledWith('task-2');
+		expect(onTogglePredecessor).toHaveBeenCalledWith('task-2');
 		expect(onToggleAssignee).toHaveBeenCalledWith('user-2');
 		expect(onSubmit).toHaveBeenCalledOnce();
 		expect(onClose).toHaveBeenCalledTimes(2);

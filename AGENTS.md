@@ -43,6 +43,14 @@ cp frontend/.env.example frontend/.env
 - Do not revert user-authored changes unrelated to your task.
 - Follow existing style and formatting (run formatter/lint only when needed).
 - If behavior changes, update docs/tests in the same change when possible.
+- Do not maintain backward compatibility. Delete obsolete code outright; do not add compatibility layers, write migration scripts, or leave fallback rollback paths.
+- Choose the simplest implementation that satisfies current requirements. Do not add speculative abstractions or configuration layers for hypothetical future use.
+- Grow the system incrementally: get a minimal end-to-end version working first, then build on top of it. Never break working code just because it might become more complex in the future.
+- Keep components modular and clearly separate concerns.
+- Prefer mature, actively maintained third-party libraries. Do not rewrite them yourself unless there is an exceptionally strong reason.
+- Before writing code, check what existing project dependencies can already do before deciding to add a new package or write custom code. Do not assume a library lacks a capability without checking.
+- Make architectural decisions for the long term. Temporary "get by for now and figure it out later" workarounds are not acceptable.
+- First look at how mature products solve the same problem and use proven patterns. Do not invent from scratch.
 
 ## Frontend Notes
 

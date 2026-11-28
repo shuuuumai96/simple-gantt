@@ -6,6 +6,7 @@ const userNameSchema = z.string().trim().min(1, 'name は必須です。');
 export const userSchema = z.object({
 	id: z.string().min(1),
 	name: userNameSchema,
+	isArchived: z.boolean(),
 	updatedAt: isoDateTimeSchema
 });
 
@@ -20,10 +21,11 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z
 	.object({
 		updatedAt: isoDateTimeSchema,
-		name: userNameSchema.optional()
+		name: userNameSchema.optional(),
+		isArchived: z.boolean().optional()
 	})
-	.refine((value) => value.name !== undefined, {
-		message: '更新対象の項目がありません。'
+	.refine((value) => value.name !== undefined || value.isArchived !== undefined, {
+		message: '更新対象のフィールドを1つ以上指定してください。'
 	});
 
 export type User = z.infer<typeof userSchema>;

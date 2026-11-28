@@ -21,8 +21,8 @@ import {
 } from './export';
 
 const users: User[] = [
-	{ id: 'user-1', name: '伊藤', updatedAt: '2026-02-20T00:00:00.000Z' },
-	{ id: 'user-2', name: '佐藤', updatedAt: '2026-02-20T00:00:00.000Z' }
+	{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-02-20T00:00:00.000Z' },
+	{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: '2026-02-20T00:00:00.000Z' }
 ];
 
 const tasks: Task[] = [
@@ -35,9 +35,10 @@ const tasks: Task[] = [
 		endDate: '2026-02-21',
 		progress: 40,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-02-20T09:00:00.000Z',
 		assigneeIds: ['user-1', 'user-missing'],
-		predecessorTaskId: null
+		predecessorTaskIds: []
 	},
 	{
 		id: 'task-2',
@@ -48,9 +49,10 @@ const tasks: Task[] = [
 		endDate: '2026-02-23',
 		progress: 20,
 		sortOrder: 1,
+		version: 1,
 		updatedAt: '2026-02-20T10:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: 'task-1'
+		predecessorTaskIds: ['task-1']
 	}
 ];
 
@@ -99,7 +101,7 @@ describe('task export helpers', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('toTaskExportRows should resolve assignee names and predecessor title', () => {
+	it('toTaskExportRows should resolve assignee names and predecessor titles', () => {
 		const rows = toTaskExportRows({
 			projectId: 'project-1',
 			projectName: 'Simple Project',
@@ -117,8 +119,8 @@ describe('task export helpers', () => {
 				endDate: '2026-02-21',
 				progress: 40,
 				assignees: '伊藤, user-missing',
-				predecessorTaskId: '',
-				predecessorTaskTitle: '',
+				predecessorTaskIds: '',
+				predecessorTaskTitles: '',
 				note: '相談, "要確認"',
 				updatedAt: '2026-02-20T09:00:00.000Z'
 			},
@@ -131,8 +133,8 @@ describe('task export helpers', () => {
 				endDate: '2026-02-23',
 				progress: 20,
 				assignees: '未割り当て',
-				predecessorTaskId: 'task-1',
-				predecessorTaskTitle: '要件確認',
+				predecessorTaskIds: 'task-1',
+				predecessorTaskTitles: '要件確認',
 				note: '',
 				updatedAt: '2026-02-20T10:00:00.000Z'
 			}

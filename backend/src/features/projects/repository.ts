@@ -233,6 +233,7 @@ export async function listProjectMembers(
 ): Promise<UserRecord[]> {
 	return db.user.findMany({
 		where: {
+			isArchived: false,
 			projectMemberships: {
 				some: {
 					projectId
@@ -243,12 +244,16 @@ export async function listProjectMembers(
 		select: {
 			id: true,
 			name: true,
+			isArchived: true,
 			updatedAt: true
 		}
 	});
 }
 
-export async function countUsersByIds(userIds: string[], db: DbClient = prisma): Promise<number> {
+export async function countActiveUsersByIds(
+	userIds: string[],
+	db: DbClient = prisma
+): Promise<number> {
 	if (userIds.length === 0) {
 		return 0;
 	}
@@ -257,28 +262,8 @@ export async function countUsersByIds(userIds: string[], db: DbClient = prisma):
 		where: {
 			id: {
 				in: userIds
-			}
-		}
-	});
-}
-
-export async function countTaskAssignmentsForUsersInProject(
-	projectId: string,
-	userIds: string[],
-	db: DbClient = prisma
-): Promise<number> {
-	if (userIds.length === 0) {
-		return 0;
-	}
-
-	return db.taskAssignee.count({
-		where: {
-			userId: {
-				in: userIds
 			},
-			task: {
-				projectId
-			}
+			isArchived: false
 		}
 	});
 }

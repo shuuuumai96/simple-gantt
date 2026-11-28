@@ -5,7 +5,7 @@
  * ルート側を状態反映と UI 配線に集中させるために定義しています。
  */
 
-import type { CreateUserInput, Task, User } from '$lib/data/tasks/repo';
+import type { CreateUserInput, ImportTaskItem, Task, User } from '$lib/data/tasks/repo';
 import { exportTasksAsCsv, exportTasksAsXlsx } from './export';
 import {
 	changeProjectSelectionAction,
@@ -19,12 +19,11 @@ import {
 	type ChangeProjectSelectionResult,
 	type GanttTasksStore,
 	type ModalMode,
-	type SubmitTaskResult,
-	type TaskImportDraft
+	type SubmitTaskResult
 } from './actions';
 import { reorderTaskIds, toCreateTaskInput, validateTaskForm, type TaskFormInput } from './state';
 import {
-	planTaskImportDrafts,
+	planTaskImport,
 	parseTaskImportFile,
 	TaskImportContractError,
 	type TaskImportRow
@@ -50,7 +49,7 @@ export type PrepareTaskImportWorkflowResult =
 			pendingMissingAssigneeNames: string[];
 			actionSuccess: '';
 	  }
-	| { kind: 'ready'; projectId: string; drafts: readonly TaskImportDraft[] };
+	| { kind: 'ready'; projectId: string; items: readonly ImportTaskItem[] };
 
 /**
  * 不足担当者の解決ワークフローの結果です。
@@ -61,7 +60,7 @@ export type ResolveMissingAssigneesWorkflowResult =
 	| {
 			kind: 'ready';
 			projectId: string;
-			drafts: readonly TaskImportDraft[];
+			items: readonly ImportTaskItem[];
 			createdUsersCount: number;
 	  };
 
@@ -188,6 +187,7 @@ export async function runSubmitTaskWorkflow(params: {
 	taskForm: TaskFormInput;
 	editingTaskId: string | null;
 	sourceTask: Task | null;
+	taskById?: ReadonlyMap<string, Task>;
 }): Promise<SubmitTaskWorkflowResult> {
 	if (!params.projectId) {
 		return {
@@ -200,7 +200,7 @@ export async function runSubmitTaskWorkflow(params: {
 		...params.taskForm,
 		progress: Number(params.taskForm.progress)
 	};
-	const validationError = validateTaskForm(normalizedForm);
+	const validationError = validateTaskForm(normalizedForm, params.taskById);
 	if (validationError) {
 		return {
 			kind: 'error',
@@ -239,6 +239,8 @@ export async function runPrepareTaskImportWorkflow(params: {
 	projectId: string;
 	file: File;
 	projectMembers: readonly User[];
+	allUsers?: readonly User[];
+	existingTasks?: readonly Task[];
 	existingTaskIds: ReadonlySet<string>;
 }): Promise<PrepareTaskImportWorkflowResult> {
 	if (!params.projectId) {
@@ -251,9 +253,11 @@ export async function runPrepareTaskImportWorkflow(params: {
 
 	try {
 		const rows = await parseTaskImportFile(params.file);
-		const plan = planTaskImportDrafts({
+		const plan = planTaskImport({
 			rows,
 			users: params.projectMembers,
+			allUsers: params.allUsers,
+			existingTasks: params.existingTasks,
 			existingTaskIds: params.existingTaskIds,
 			allowMissingAssignees: true
 		});
@@ -269,7 +273,7 @@ export async function runPrepareTaskImportWorkflow(params: {
 		return {
 			kind: 'ready',
 			projectId: params.projectId,
-			drafts: plan.drafts
+			items: plan.items
 		};
 	} catch (error) {
 		if (error instanceof TaskImportContractError) {
@@ -473,6 +477,7 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 	missingAssigneeNames: readonly string[];
 	users: readonly User[];
 	projectMembers: readonly User[];
+	existingTasks?: readonly Task[];
 	existingTaskIds: ReadonlySet<string>;
 	createUser: (input: CreateUserInput) => Promise<User>;
 	setProjectMembers: (projectId: string, userIds: string[]) => Promise<User[]>;
@@ -502,6 +507,11 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 		for (const name of uniqueMissingNames) {
 			const existingUser = existingUserByName.get(name);
 			if (existingUser) {
+				if (existingUser.isArchived) {
+					throw new TaskImportContractError(
+						`アーカイブ済みのユーザー "${name}" は担当者に設定できません。`
+					);
+				}
 				knownUsersToAdd.push(existingUser);
 			} else {
 				namesToCreate.push(name);
@@ -537,9 +547,12 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 		}
 
 		const projectUsersForPlan = mergeUsersById(params.projectMembers, usersToAddAsMembers);
-		const plan = planTaskImportDrafts({
+		const allUsersForPlan = mergeUsersById(params.users, createdUsers);
+		const plan = planTaskImport({
 			rows,
 			users: projectUsersForPlan,
+			allUsers: allUsersForPlan,
+			existingTasks: params.existingTasks,
 			existingTaskIds: params.existingTaskIds,
 			allowMissingAssignees: false
 		});
@@ -550,7 +563,7 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 		return {
 			kind: 'ready',
 			projectId: params.projectId,
-			drafts: plan.drafts,
+			items: plan.items,
 			createdUsersCount: createdUsers.length
 		};
 	} catch (error) {
@@ -624,7 +637,7 @@ export function runCommitTaskDateRangeWorkflow(params: {
 		taskId: params.taskId,
 		startDate: params.startDate,
 		endDate: params.endDate,
-		updatedAt: params.sourceTask.updatedAt
+		version: params.sourceTask.version
 	}).then((result: CommitTaskDateRangeResult) =>
 		handleResultByKind(result, {
 			error: (next) => {
@@ -653,9 +666,9 @@ export function runCommitTaskDateRangeWorkflow(params: {
  * `+page.svelte` 側の状態遷移コードを短く保つために定義しています。
  */
 export async function runTaskImportWorkflow(params: {
-	store: Pick<GanttTasksStore, 'create' | 'update'>;
+	store: Pick<GanttTasksStore, 'importTasks'>;
 	projectId: string;
-	drafts: readonly TaskImportDraft[];
+	items: readonly ImportTaskItem[];
 	createdUsersCount?: number;
 }): Promise<
 	| { kind: 'error'; actionError: string }
@@ -664,7 +677,7 @@ export async function runTaskImportWorkflow(params: {
 	const result = await importTasksAction({
 		store: params.store,
 		projectId: params.projectId,
-		drafts: params.drafts
+		items: params.items
 	});
 	const createdUsersCount = params.createdUsersCount ?? 0;
 	return handleResultByKind(result, {

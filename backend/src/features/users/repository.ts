@@ -6,6 +6,7 @@ type DbClient = PrismaClientType | PrismaType.TransactionClient;
 export type UserRecord = {
 	id: string;
 	name: string;
+	isArchived: boolean;
 	updatedAt: Date;
 };
 
@@ -15,16 +16,23 @@ export type UserSummaryRecord = UserRecord & {
 
 export async function listUsers(db: DbClient = prisma): Promise<UserRecord[]> {
 	return db.user.findMany({
-		orderBy: [{ name: 'asc' }, { id: 'asc' }]
+		orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+		select: {
+			id: true,
+			name: true,
+			isArchived: true,
+			updatedAt: true
+		}
 	});
 }
 
 export async function listUsersWithTaskCount(db: DbClient = prisma): Promise<UserSummaryRecord[]> {
 	const users = await db.user.findMany({
-		orderBy: [{ name: 'asc' }, { id: 'asc' }],
+		orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 		select: {
 			id: true,
 			name: true,
+			isArchived: true,
 			updatedAt: true,
 			_count: {
 				select: {
@@ -37,6 +45,7 @@ export async function listUsersWithTaskCount(db: DbClient = prisma): Promise<Use
 	return users.map((user) => ({
 		id: user.id,
 		name: user.name,
+		isArchived: user.isArchived,
 		updatedAt: user.updatedAt,
 		taskCount: user._count.assignees
 	}));
@@ -49,15 +58,18 @@ export async function createUserRecord(
 	const created = await db.user.create({
 		data: {
 			id: params.id,
-			name: params.name
+			name: params.name,
+			isArchived: false
+		},
+		select: {
+			id: true,
+			name: true,
+			isArchived: true,
+			updatedAt: true
 		}
 	});
 
-	return {
-		id: created.id,
-		name: created.name,
-		updatedAt: created.updatedAt
-	};
+	return created;
 }
 
 export async function findUserById(
@@ -71,6 +83,7 @@ export async function findUserById(
 		select: {
 			id: true,
 			name: true,
+			isArchived: true,
 			updatedAt: true
 		}
 	});
@@ -81,6 +94,7 @@ export async function updateUserWhereUpdatedAt(
 		userId: string;
 		expectedUpdatedAt: Date;
 		name: string;
+		isArchived: boolean;
 	},
 	db: DbClient = prisma
 ): Promise<number> {
@@ -90,7 +104,8 @@ export async function updateUserWhereUpdatedAt(
 			updatedAt: params.expectedUpdatedAt
 		},
 		data: {
-			name: params.name
+			name: params.name,
+			isArchived: params.isArchived
 		}
 	});
 	return updateResult.count;
@@ -98,23 +113,24 @@ export async function updateUserWhereUpdatedAt(
 
 export async function updateUserById(
 	userId: string,
-	name: string,
+	data: { name: string; isArchived: boolean },
 	db: DbClient = prisma
 ): Promise<UserRecord> {
-	const updated = await db.user.update({
+	return db.user.update({
 		where: {
 			id: userId
 		},
 		data: {
-			name
+			name: data.name,
+			isArchived: data.isArchived
 		},
 		select: {
 			id: true,
 			name: true,
+			isArchived: true,
 			updatedAt: true
 		}
 	});
-	return updated;
 }
 
 export async function findUserUpdatedAtById(
@@ -132,33 +148,13 @@ export async function findUserUpdatedAtById(
 	return latest?.updatedAt ?? null;
 }
 
-export async function findUserAssigneeCountById(
+export async function deleteProjectMembershipsByUserId(
 	userId: string,
 	db: DbClient = prisma
-): Promise<number | null> {
-	const existing = await db.user.findUnique({
+): Promise<void> {
+	await db.projectMember.deleteMany({
 		where: {
-			id: userId
-		},
-		select: {
-			id: true,
-			_count: {
-				select: {
-					assignees: true
-				}
-			}
-		}
-	});
-	if (!existing) {
-		return null;
-	}
-	return existing._count.assignees;
-}
-
-export async function deleteUserById(userId: string, db: DbClient = prisma): Promise<void> {
-	await db.user.delete({
-		where: {
-			id: userId
+			userId
 		}
 	});
 }

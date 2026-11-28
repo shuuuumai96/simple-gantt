@@ -19,8 +19,8 @@ const adminRepo = vi.hoisted(() => {
 		}
 	];
 	const initialUsers = [
-		{ id: 'user-1', name: '伊藤', updatedAt: '2026-03-01T00:00:00.000Z' },
-		{ id: 'user-2', name: '佐藤', updatedAt: '2026-03-01T00:00:00.000Z' }
+		{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' },
+		{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' }
 	];
 	let projects = initialProjects.map((project) => ({ ...project }));
 	let users = initialUsers.map((user) => ({ ...user }));
@@ -609,8 +609,8 @@ describe('ProjectsAdminView.svelte', () => {
 		});
 
 		adminRepo.setUsers([
-			{ id: 'user-1', name: '伊藤', updatedAt: '2026-03-01T00:00:00.000Z' },
-			{ id: 'user-2', name: '佐藤', updatedAt: '2026-03-01T00:00:00.000Z' }
+			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' },
+			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' }
 		]);
 		adminRepo.tasksRepo.listUsers.mockRejectedValueOnce(new Error('members load failed'));
 		memberButton.click();

@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { User } from '$lib/data/tasks/repo';
+import type { Task, User } from '$lib/data/tasks/repo';
 import {
-	planTaskImportDrafts,
+	planTaskImport,
 	parseTaskImportFile,
 	TaskImportContractError,
 	parseTaskImportCsv,
 	parseTaskImportSheetData,
-	toTaskImportDrafts
+	toTaskImportItems
 } from './import';
 
 const xlsxMocks = vi.hoisted(() => ({
@@ -22,9 +22,27 @@ vi.mock('xlsx', () => ({
 }));
 
 const users: User[] = [
-	{ id: 'user-1', name: '伊藤', updatedAt: '2026-02-20T00:00:00.000Z' },
-	{ id: 'user-2', name: '佐藤', updatedAt: '2026-02-20T00:00:00.000Z' }
+	{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-02-20T00:00:00.000Z' },
+	{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: '2026-02-20T00:00:00.000Z' }
 ];
+
+function taskFixture(partial: Partial<Task> = {}): Task {
+	return {
+		id: 'existing-task',
+		projectId: 'project-1',
+		title: '既存タスク',
+		note: '',
+		startDate: '2026-02-18',
+		endDate: '2026-02-19',
+		progress: 100,
+		sortOrder: 0,
+		version: 1,
+		updatedAt: '2026-02-20T00:00:00.000Z',
+		assigneeIds: [],
+		predecessorTaskIds: [],
+		...partial
+	};
+}
 
 describe('task import helpers', () => {
 	it('parseTaskImportCsv should parse UTF-8 BOM and escaped csv cells', () => {
@@ -44,7 +62,7 @@ describe('task import helpers', () => {
 				endDate: '2026-02-21',
 				progress: '40',
 				assignees: '伊藤, 佐藤',
-				predecessorTaskId: '',
+				predecessorTaskIds: '',
 				note: '相談, "要確認"'
 			},
 			{
@@ -55,7 +73,7 @@ describe('task import helpers', () => {
 				endDate: '2026-02-23',
 				progress: '20',
 				assignees: '未割り当て',
-				predecessorTaskId: 'task-1',
+				predecessorTaskIds: 'task-1',
 				note: ''
 			}
 		]);
@@ -70,10 +88,10 @@ describe('task import helpers', () => {
 				'endDate',
 				'progress',
 				'assignees',
-				'predecessorTaskId',
+				'predecessorTaskIds',
 				'note'
 			],
-			['task-10', '実装', '2026-03-01', '2026-03-05', 70, '伊藤', '', '作業中']
+			['task-10', '実装', '2026-03-01', '2026-03-05', 70, '伊藤', 'task-1, task-2', '作業中']
 		]);
 
 		expect(rows).toEqual([
@@ -85,7 +103,7 @@ describe('task import helpers', () => {
 				endDate: '2026-03-05',
 				progress: '70',
 				assignees: '伊藤',
-				predecessorTaskId: '',
+				predecessorTaskIds: 'task-1, task-2',
 				note: '作業中'
 			}
 		]);
@@ -108,58 +126,123 @@ describe('task import helpers', () => {
 				endDate: '2026-03-05',
 				progress: '70',
 				assignees: '',
-				predecessorTaskId: '',
+				predecessorTaskIds: '',
 				note: ''
 			}
 		]);
 	});
 
-	it('toTaskImportDrafts should map assignee names and validate predecessor references', () => {
+	it('toTaskImportItems should map assignee names and multiple Finish-to-Start predecessors', () => {
 		const rows = parseTaskImportCsv(
 			[
 				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
 				'task-1,要件確認,2026-02-20,2026-02-21,40,伊藤,,',
-				'task-2,実装,2026-02-22,2026-02-23,20,佐藤,task-1,'
+				'task-2,実装,2026-02-22,2026-02-23,20,佐藤,"task-1, existing-task",'
 			].join('\n')
 		);
 
-		const drafts = toTaskImportDrafts({
+		const items = toTaskImportItems({
 			rows,
 			users,
 			existingTaskIds: new Set<string>(['existing-task'])
 		});
 
-		expect(drafts).toEqual([
+		expect(items).toEqual([
 			{
-				sourceTaskId: 'task-1',
-				predecessorSourceTaskId: null,
-				createInput: {
-					title: '要件確認',
-					startDate: '2026-02-20',
-					endDate: '2026-02-21',
-					progress: 40,
-					note: '',
-					assigneeIds: ['user-1'],
-					predecessorTaskId: null
-				}
+				taskId: 'task-1',
+				title: '要件確認',
+				startDate: '2026-02-20',
+				endDate: '2026-02-21',
+				progress: 40,
+				note: '',
+				assigneeIds: ['user-1'],
+				predecessorTaskIds: []
 			},
 			{
-				sourceTaskId: 'task-2',
-				predecessorSourceTaskId: 'task-1',
-				createInput: {
-					title: '実装',
-					startDate: '2026-02-22',
-					endDate: '2026-02-23',
-					progress: 20,
-					note: '',
-					assigneeIds: ['user-2'],
-					predecessorTaskId: null
-				}
+				taskId: 'task-2',
+				title: '実装',
+				startDate: '2026-02-22',
+				endDate: '2026-02-23',
+				progress: 20,
+				note: '',
+				assigneeIds: ['user-2'],
+				predecessorTaskIds: ['task-1', 'existing-task']
 			}
 		]);
 	});
 
-	it('toTaskImportDrafts should fail fast on unknown assignee names', () => {
+	it('toTaskImportItems should retain archived assignees already assigned to an existing task on re-import', () => {
+		const archivedUser: User = {
+			id: 'user-archived',
+			name: '退職者',
+			isArchived: true,
+			updatedAt: '2026-02-20T00:00:00.000Z'
+		};
+		const existingTask = taskFixture({
+			id: 'task-1',
+			assigneeIds: ['user-archived']
+		});
+		const rows = parseTaskImportCsv(
+			[
+				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
+				'task-1,要件確認更新,2026-02-20,2026-02-21,60,退職者,,'
+			].join('\n')
+		);
+
+		const items = toTaskImportItems({
+			rows,
+			users,
+			allUsers: [...users, archivedUser],
+			existingTasks: [existingTask]
+		});
+
+		expect(items).toEqual([
+			{
+				taskId: 'task-1',
+				title: '要件確認更新',
+				startDate: '2026-02-20',
+				endDate: '2026-02-21',
+				progress: 60,
+				note: '',
+				assigneeIds: ['user-archived'],
+				predecessorTaskIds: []
+			}
+		]);
+	});
+
+	it('toTaskImportItems should reject Finish-to-Start violations and dependency cycles in import rows', () => {
+		const fsViolationRows = parseTaskImportCsv(
+			[
+				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
+				'task-1,要件確認,2026-02-20,2026-02-22,40,伊藤,,',
+				'task-2,実装,2026-02-22,2026-02-23,20,佐藤,task-1,'
+			].join('\n')
+		);
+		expect(() =>
+			toTaskImportItems({
+				rows: fsViolationRows,
+				users,
+				existingTaskIds: new Set<string>()
+			})
+		).toThrow('開始日は先行タスクの終了日の翌日以降にしてください。');
+
+		const cyclicRows = parseTaskImportCsv(
+			[
+				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
+				'task-1,A,2026-02-24,2026-02-25,0,伊藤,task-2,',
+				'task-2,B,2026-02-22,2026-02-23,0,佐藤,task-1,'
+			].join('\n')
+		);
+		expect(() =>
+			toTaskImportItems({
+				rows: cyclicRows,
+				users,
+				existingTaskIds: new Set<string>()
+			})
+		).toThrow(TaskImportContractError);
+	});
+
+	it('toTaskImportItems should fail fast on unknown assignee names', () => {
 		const rows = parseTaskImportCsv(
 			[
 				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
@@ -169,7 +252,7 @@ describe('task import helpers', () => {
 		);
 
 		expect(() =>
-			toTaskImportDrafts({
+			toTaskImportItems({
 				rows,
 				users,
 				existingTaskIds: new Set<string>()
@@ -177,7 +260,7 @@ describe('task import helpers', () => {
 		).toThrowError(TaskImportContractError);
 	});
 
-	it('planTaskImportDrafts should return missing assignees when allow mode is enabled', () => {
+	it('planTaskImport should return missing assignees when allow mode is enabled', () => {
 		const rows = parseTaskImportCsv(
 			[
 				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
@@ -187,7 +270,7 @@ describe('task import helpers', () => {
 			].join('\n')
 		);
 
-		const plan = planTaskImportDrafts({
+		const plan = planTaskImport({
 			rows,
 			users,
 			existingTaskIds: new Set<string>(),
@@ -218,7 +301,7 @@ describe('task import helpers', () => {
 		);
 
 		expect(() =>
-			toTaskImportDrafts({
+			toTaskImportItems({
 				rows,
 				users,
 				existingTaskIds: new Set<string>()
@@ -245,7 +328,7 @@ describe('task import helpers', () => {
 			].join('\n')
 		);
 		expect(() =>
-			toTaskImportDrafts({
+			toTaskImportItems({
 				rows: duplicateRows,
 				users,
 				existingTaskIds: new Set<string>()
@@ -259,7 +342,7 @@ describe('task import helpers', () => {
 			].join('\n')
 		);
 		expect(() =>
-			toTaskImportDrafts({
+			toTaskImportItems({
 				rows: selfPredecessorRows,
 				users,
 				existingTaskIds: new Set<string>()
@@ -267,14 +350,22 @@ describe('task import helpers', () => {
 		).toThrowError(TaskImportContractError);
 
 		expect(() =>
-			toTaskImportDrafts({
+			toTaskImportItems({
 				rows: parseTaskImportCsv(
 					[
 						'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
 						'task-1,要件確認,2026-02-20,2026-02-21,40,伊藤,,'
 					].join('\n')
 				),
-				users: [...users, { id: 'user-3', name: '伊藤', updatedAt: '2026-02-20T00:00:00.000Z' }],
+				users: [
+					...users,
+					{
+						id: 'user-3',
+						name: '伊藤',
+						isArchived: false,
+						updatedAt: '2026-02-20T00:00:00.000Z'
+					}
+				],
 				existingTaskIds: new Set<string>()
 			})
 		).toThrowError(TaskImportContractError);
@@ -306,7 +397,7 @@ describe('task import helpers', () => {
 				endDate: '2026-03-05',
 				progress: '70',
 				assignees: '',
-				predecessorTaskId: '',
+				predecessorTaskIds: '',
 				note: ''
 			}
 		]);

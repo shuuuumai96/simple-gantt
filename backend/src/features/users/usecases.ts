@@ -1,8 +1,8 @@
 import type { CreateUserInput, UpdateUserInput } from '@simple-gantt/shared/tasks';
+import { prisma } from '../../platform/prisma';
 import {
 	createUserRecord,
-	deleteUserById,
-	findUserAssigneeCountById,
+	deleteProjectMembershipsByUserId,
 	findUserById,
 	findUserUpdatedAtById,
 	listUsers,
@@ -23,7 +23,7 @@ export class UserModelValidationError extends Error {}
 export class UserOptimisticLockError extends Error {}
 
 /**
- * ユーザー管理画面の基準データとして、永続化されたユーザー一覧をそのまま返す。
+ * ユーザー管理画面・履歴名解決用の全ユーザー一覧（アーカイブ済みを含む）を返す。
  */
 export async function listUsersUseCase(): Promise<UserRecord[]> {
 	return listUsers();
@@ -47,7 +47,8 @@ export async function createUserUseCase(payload: CreateUserInput): Promise<UserR
 }
 
 /**
- * 楽観ロックで user 名更新を保護し、同時更新時の更新ロストを防ぐ。
+ * 楽観ロックで user 名およびアーカイブ状態の更新を保護し、
+ * アーカイブ時はプロジェクトメンバー候補から自動的に除外する。
  */
 export async function updateUserUseCase(
 	userId: string,
@@ -66,45 +67,39 @@ export async function updateUserUseCase(
 	}
 
 	const nextName = payload.name ?? existing.name;
-	if (nextName === existing.name) {
+	const nextIsArchived = payload.isArchived ?? existing.isArchived;
+	if (nextName === existing.name && nextIsArchived === existing.isArchived) {
 		return existing;
 	}
 
-	const updatedCount = await updateUserWhereUpdatedAt({
-		userId,
-		expectedUpdatedAt,
-		name: nextName
+	return prisma.$transaction(async (tx) => {
+		const updatedCount = await updateUserWhereUpdatedAt(
+			{
+				userId,
+				expectedUpdatedAt,
+				name: nextName,
+				isArchived: nextIsArchived
+			},
+			tx
+		);
+
+		if (updatedCount === 0) {
+			const latestUpdatedAt = await findUserUpdatedAtById(userId, tx);
+			if (!latestUpdatedAt) {
+				return null;
+			}
+
+			if (latestUpdatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+				throw new UserOptimisticLockError(
+					'user は他ユーザーによって更新されました。再読み込みして再度お試しください。'
+				);
+			}
+		}
+
+		if (!existing.isArchived && nextIsArchived) {
+			await deleteProjectMembershipsByUserId(userId, tx);
+		}
+
+		return updateUserById(userId, { name: nextName, isArchived: nextIsArchived }, tx);
 	});
-
-	if (updatedCount === 0) {
-		const latestUpdatedAt = await findUserUpdatedAtById(userId);
-		if (!latestUpdatedAt) {
-			return null;
-		}
-
-		if (latestUpdatedAt.getTime() !== expectedUpdatedAt.getTime()) {
-			throw new UserOptimisticLockError(
-				'user は他ユーザーによって更新されました。再読み込みして再度お試しください。'
-			);
-		}
-	}
-
-	return updateUserById(userId, nextName);
-}
-
-/**
- * 既存 task に割り当て済みの user を削除させず、担当者参照の整合性を守る。
- */
-export async function deleteUserUseCase(userId: string): Promise<boolean> {
-	const assigneeCount = await findUserAssigneeCountById(userId);
-	if (assigneeCount === null) {
-		return false;
-	}
-
-	if (assigneeCount > 0) {
-		throw new UserModelValidationError('担当タスクが存在するユーザーは削除できません。');
-	}
-
-	await deleteUserById(userId);
-	return true;
 }

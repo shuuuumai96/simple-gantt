@@ -4,18 +4,16 @@ import type {
 	UpdateProjectInput
 } from '@simple-gantt/shared/tasks';
 import { prisma } from '../../platform/prisma';
+import type { UserRecord } from '../users/repository';
 import {
-	countTaskAssignmentsForUsersInProject,
-	countUsersByIds,
+	countActiveUsersByIds,
 	createProjectRecord,
 	deleteProjectById,
 	findProjectById,
 	findProjectUpdatedAtById,
 	listProjects,
 	listProjectMembers,
-	listProjectMemberUserIds,
 	listProjectsWithTaskCount,
-	listProjectIds,
 	nextProjectSortOrder,
 	replaceProjectMembers,
 	type ProjectRecord,
@@ -54,9 +52,7 @@ export async function listProjectSummariesUseCase(): Promise<ProjectSummaryRecor
  * project メンバー一覧を返す。
  * project 未存在は 404 判定できるよう null を返す。
  */
-export async function listProjectMembersUseCase(
-	projectId: string
-): Promise<{ id: string; name: string; updatedAt: Date }[] | null> {
+export async function listProjectMembersUseCase(projectId: string): Promise<UserRecord[] | null> {
 	const existing = await findProjectById(projectId);
 	if (!existing) {
 		return null;
@@ -132,24 +128,27 @@ export async function deleteProjectUseCase(projectId: string): Promise<boolean> 
 }
 
 /**
- * 並び替え入力を「全件の完全順序」として検証してから反映する。
+ * 並び替え入力を「全件の完全順序」として検証してから、順序が変わった project のみ反映する。
  * 部分更新を許すと重複や欠落順序が生まれるため、全件一致を必須にする。
  */
 export async function reorderProjectsUseCase(ids: string[]): Promise<ProjectRecord[]> {
-	const projectIds = new Set(await listProjectIds());
-	if (projectIds.size !== ids.length) {
+	const projects = await listProjects();
+	if (projects.length !== ids.length) {
 		throw new ProjectModelValidationError('ids の件数が project 件数と一致しません。');
 	}
 
+	const sortOrderById = new Map(projects.map((project) => [project.id, project.sortOrder]));
 	for (const id of ids) {
-		if (!projectIds.has(id)) {
+		if (!sortOrderById.has(id)) {
 			throw new ProjectModelValidationError(`project not found: ${id}`);
 		}
 	}
 
 	await prisma.$transaction(async (tx) => {
 		for (const [index, id] of ids.entries()) {
-			await updateProjectSortOrder(id, index, tx);
+			if (sortOrderById.get(id) !== index) {
+				await updateProjectSortOrder(id, index, tx);
+			}
 		}
 	});
 
@@ -158,38 +157,26 @@ export async function reorderProjectsUseCase(ids: string[]): Promise<ProjectReco
 
 /**
  * project メンバーを全置換で更新する。
- * 既存 task に割り当て済みの user は除外できない。
+ * 過去の担当履歴を壊さず、有効なユーザーのみを担当候補として設定する。
  */
 export async function setProjectMembersUseCase(
 	projectId: string,
 	payload: SetProjectMembersInput
-): Promise<{ id: string; name: string; updatedAt: Date }[] | null> {
+): Promise<UserRecord[] | null> {
 	const existing = await findProjectById(projectId);
 	if (!existing) {
 		return null;
 	}
 
 	const uniqueUserIds = [...new Set(payload.userIds)];
-	const userCount = await countUsersByIds(uniqueUserIds);
-	if (userCount !== uniqueUserIds.length) {
-		throw new ProjectModelValidationError('userIds に存在しない user が含まれます。');
+	const activeUserCount = await countActiveUsersByIds(uniqueUserIds);
+	if (activeUserCount !== uniqueUserIds.length) {
+		throw new ProjectModelValidationError(
+			'userIds に存在しない、またはアーカイブ済みの user が含まれます。'
+		);
 	}
 
 	await prisma.$transaction(async (tx) => {
-		const currentMemberIds = await listProjectMemberUserIds(projectId, tx);
-		const nextMemberIdSet = new Set(uniqueUserIds);
-		const removedUserIds = currentMemberIds.filter((userId) => !nextMemberIdSet.has(userId));
-		const removedAssigneeCount = await countTaskAssignmentsForUsersInProject(
-			projectId,
-			removedUserIds,
-			tx
-		);
-		if (removedAssigneeCount > 0) {
-			throw new ProjectModelValidationError(
-				'担当タスクが存在するメンバーはプロジェクトから外せません。'
-			);
-		}
-
 		await replaceProjectMembers(projectId, uniqueUserIds, tx);
 	});
 

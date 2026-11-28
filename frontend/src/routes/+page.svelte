@@ -47,7 +47,7 @@
 		endDate: '',
 		progress: 0,
 		assigneeIds: [],
-		predecessorTaskId: ''
+		predecessorTaskIds: []
 	};
 	const DEFAULT_TASK_FILTERS: TaskFilters = {
 		query: '',
@@ -110,6 +110,14 @@
 	});
 	const taskById = $derived.by(() => indexTasksById(orderedTasks));
 	const assigneeNamesByTaskId = $derived.by(() => buildAssigneeNamesByTaskId(orderedTasks, users));
+	const filterableUsers = $derived.by(() => {
+		const memberIds = new Set(projectMembers.map((member) => member.id));
+		const assignedUserIds = new Set(orderedTasks.flatMap((task) => task.assigneeIds));
+		const extraUsers = users.filter(
+			(user) => !memberIds.has(user.id) && assignedUserIds.has(user.id)
+		);
+		return [...projectMembers, ...extraUsers];
+	});
 
 	const taskListPaneWidth = $derived(listColumnWidths.reduce((total, width) => total + width, 0));
 
@@ -123,7 +131,7 @@
 			defaultSyncPollIntervalMs: DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS,
 			getSyncState: () => ({
 				selectedProjectId,
-				isSubmitting,
+				isSubmitting: isSubmitting || isModalOpen,
 				isInitialized: isInitialLoadCompleted
 			}),
 			onTaskFiltersRestored: (filters) => (taskFilters = { ...filters }),
@@ -160,6 +168,7 @@
 				isListColumnAuto,
 				orderedTasks,
 				projectMembers,
+				filterableUsers,
 				taskFilters,
 				hasActiveFilters,
 				isFilterStorageReady,
@@ -240,12 +249,13 @@
 		createMissingUsersAndContinue,
 		reorderTasks,
 		openCreateModal,
-		openTaskEditPage,
+		openEditModal,
 		submitTask,
 		deleteSelectedTask,
 		commitTaskDateRange,
 		undoLastChange,
 		toggleFormAssignee,
+		toggleFormPredecessor,
 		setTaskDatePreview,
 		clearTaskDatePreview
 	} = createGanttPageHandlers({
@@ -311,7 +321,7 @@
 			hasUndoableChange={lastUndoAction !== null}
 			onProjectChange={(projectId) => void changeProject(projectId)}
 			onCreate={openCreateModal}
-			onEdit={() => openTaskEditPage()}
+			onEdit={() => openEditModal()}
 			onDelete={deleteSelectedTask}
 			onJumpToToday={jumpToToday}
 			onAutoFit={autoFitListColumns}
@@ -326,7 +336,7 @@
 			onZoomChange={setZoom}
 		/>
 		<TaskFiltersBar
-			users={projectMembers}
+			users={filterableUsers}
 			query={taskFilters.query}
 			assignee={taskFilters.assignee}
 			status={taskFilters.status}
@@ -371,7 +381,7 @@
 					{hasDependencyViolation}
 					columnWidths={listColumnWidths}
 					onSelect={selectTask}
-					onEdit={openTaskEditPage}
+					onEdit={openEditModal}
 					onReorder={reorderTasks}
 					onColumnWidthsChange={setListColumnWidths}
 				/>
@@ -384,7 +394,7 @@
 					{isTaskOverdue}
 					{hasDependencyViolation}
 					onSelect={selectTask}
-					onEdit={openTaskEditPage}
+					onEdit={openEditModal}
 					onPreviewChange={setTaskDatePreview}
 					onPreviewClear={clearTaskDatePreview}
 					onCommitDates={commitTaskDateRange}
@@ -402,10 +412,11 @@
 		endDate={taskForm.endDate}
 		progress={taskForm.progress}
 		users={projectMembers}
+		allUsers={users}
 		tasks={orderedTasks}
 		currentTaskId={editingTaskId}
 		assigneeIds={taskForm.assigneeIds}
-		predecessorTaskId={taskForm.predecessorTaskId}
+		predecessorTaskIds={taskForm.predecessorTaskIds}
 		error={formError}
 		{isSubmitting}
 		onClose={closeModal}
@@ -416,6 +427,6 @@
 		onEndDateChange={(value) => (taskForm.endDate = value)}
 		onProgressChange={(value) => (taskForm.progress = value)}
 		onToggleAssignee={toggleFormAssignee}
-		onPredecessorChange={(value) => (taskForm.predecessorTaskId = value)}
+		onTogglePredecessor={toggleFormPredecessor}
 	/>
 </div>

@@ -27,16 +27,15 @@ Reference basis (SvelteKit docs):
 
 - Path: `src/lib/components/<feature>/...`
 - Includes: Svelte components reusable across routes in the same feature
-- Excludes: data access policy decisions (repo selection, env-based switching)
+- Excludes: data access policy decisions (repo selection)
 
 3. Data access
 
 - Path: `src/lib/data/...`
-- Includes: repositories, API/local adapters, DTO conversion
+- Includes: repositories, API adapters, DTO conversion
 - Current placement:
   - `src/lib/data/tasks/repo.ts`
   - `src/lib/data/tasks/repoApi.ts`
-  - `src/lib/data/tasks/repoLocal.ts`
 
 4. App stores
 

@@ -9,7 +9,6 @@ x-frontend-build: &frontend-build
   dockerfile: Dockerfile
   target: runtime-frontend
   args:
-    VITE_TASKS_DATA_SOURCE: api
     VITE_API_BASE_URL: /
 
 services:

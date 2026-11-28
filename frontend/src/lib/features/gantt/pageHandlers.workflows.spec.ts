@@ -32,9 +32,10 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-03-03',
 		progress: 20,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -48,7 +49,7 @@ function pendingImportRowFixture(partial: Partial<TaskImportRow> = {}): TaskImpo
 		endDate: '2026-03-12',
 		progress: '30',
 		assignees: '',
-		predecessorTaskId: '',
+		predecessorTaskIds: '',
 		note: '',
 		...partial
 	};
@@ -79,7 +80,7 @@ function createHandlerHarness(
 		endDate: '',
 		progress: 0,
 		assigneeIds: [],
-		predecessorTaskId: ''
+		predecessorTaskIds: []
 	} satisfies TaskFormInput;
 	const snapshot = {
 		editingTaskId: null,
@@ -100,6 +101,7 @@ function createHandlerHarness(
 	};
 	const store = {
 		create: vi.fn(),
+		importTasks: vi.fn(),
 		load: vi.fn(),
 		remove: vi.fn(),
 		reorder: vi.fn(),
@@ -267,13 +269,13 @@ describe('pageHandlers workflow integration', () => {
 		expect(harness.state.setIsImporting).toHaveBeenLastCalledWith(false);
 	});
 
-	it('importTasks should execute imports immediately when drafts are ready', async () => {
+	it('importTasks should execute imports immediately when items are ready', async () => {
 		const harness = createHandlerHarness();
-		const drafts = [{ title: '新規タスク' }];
+		const items = [{ title: '新規タスク' }];
 		workflowMocks.runPrepareTaskImportWorkflow.mockResolvedValue({
 			kind: 'ready',
 			projectId: 'project-1',
-			drafts
+			items
 		});
 		workflowMocks.runTaskImportWorkflow.mockResolvedValue({
 			kind: 'ok',
@@ -287,7 +289,7 @@ describe('pageHandlers workflow integration', () => {
 		expect(workflowMocks.runTaskImportWorkflow).toHaveBeenCalledWith({
 			store: harness.deps.store,
 			projectId: 'project-1',
-			drafts,
+			items,
 			createdUsersCount: undefined
 		});
 		expect(harness.state.setActionSuccess).toHaveBeenLastCalledWith(
@@ -317,11 +319,11 @@ describe('pageHandlers workflow integration', () => {
 			pendingImportRows: [pendingImportRowFixture()],
 			pendingMissingAssigneeNames: ['山田']
 		});
-		const drafts = [{ title: '新規タスク' }];
+		const items = [{ title: '新規タスク' }];
 		workflowMocks.runResolveMissingAssigneesWorkflow.mockResolvedValue({
 			kind: 'ready',
 			projectId: 'project-1',
-			drafts,
+			items,
 			createdUsersCount: 2
 		});
 		workflowMocks.runTaskImportWorkflow.mockResolvedValue({
@@ -344,7 +346,7 @@ describe('pageHandlers workflow integration', () => {
 		expect(workflowMocks.runTaskImportWorkflow).toHaveBeenCalledWith({
 			store: harness.deps.store,
 			projectId: 'project-1',
-			drafts,
+			items,
 			createdUsersCount: 2
 		});
 		expect(harness.state.clearPendingImport).not.toHaveBeenCalled();
@@ -452,7 +454,7 @@ describe('pageHandlers workflow integration', () => {
 				endDate: '2026-03-02',
 				progress: 50,
 				assigneeIds: ['user-1'],
-				predecessorTaskId: 'task-9'
+				predecessorTaskIds: ['task-9']
 			}
 		});
 
@@ -465,7 +467,7 @@ describe('pageHandlers workflow integration', () => {
 				note: '',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: ''
+				predecessorTaskIds: []
 			})
 		);
 		expect(readyHarness.state.setEditingTaskId).toHaveBeenCalledWith(null);
@@ -541,38 +543,72 @@ describe('pageHandlers workflow integration', () => {
 		expect(dateHarness.state.setActionSuccess).toHaveBeenLastCalledWith('');
 	});
 
-	it('commitTaskDateRange should remember undo state after a successful update', async () => {
+	it('commitTaskDateRange should remember undo state including cascaded successor changes', async () => {
 		const sourceTask = taskFixture({
 			id: 'task-2',
 			startDate: '2026-03-01',
 			endDate: '2026-03-03',
+			version: 1,
 			updatedAt: '2026-03-01T00:00:00.000Z'
 		});
-		const harness = createHandlerHarness({
-			taskById: new Map<string, Task>([['task-2', sourceTask]])
+		const successorTask = taskFixture({
+			id: 'task-3',
+			startDate: '2026-03-04',
+			endDate: '2026-03-06',
+			predecessorTaskIds: ['task-2'],
+			version: 1,
+			updatedAt: '2026-03-01T00:00:00.000Z'
 		});
-		workflowMocks.runCommitTaskDateRangeWorkflow.mockResolvedValue({
-			kind: 'ok',
-			actionError: '',
-			actionSuccess: '',
-			task: taskFixture({
-				id: 'task-2',
-				startDate: '2026-03-10',
-				endDate: '2026-03-12',
-				updatedAt: '2026-03-02T00:00:00.000Z'
-			})
+		const updatedSource = taskFixture({
+			id: 'task-2',
+			startDate: '2026-03-10',
+			endDate: '2026-03-12',
+			version: 2,
+			updatedAt: '2026-03-02T00:00:00.000Z'
+		});
+		const updatedSuccessor = taskFixture({
+			id: 'task-3',
+			startDate: '2026-03-13',
+			endDate: '2026-03-15',
+			predecessorTaskIds: ['task-2'],
+			version: 2,
+			updatedAt: '2026-03-02T00:00:00.000Z'
+		});
+		const harness = createHandlerHarness({
+			orderedTasks: [sourceTask, successorTask],
+			taskById: new Map<string, Task>([
+				['task-2', sourceTask],
+				['task-3', successorTask]
+			])
+		});
+		workflowMocks.runCommitTaskDateRangeWorkflow.mockImplementation(async () => {
+			harness.snapshot.orderedTasks = [updatedSource, updatedSuccessor];
+			return {
+				kind: 'ok',
+				actionError: '',
+				actionSuccess: '',
+				task: updatedSource
+			};
 		});
 
 		await harness.handlers.commitTaskDateRange('task-2', '2026-03-10', '2026-03-12');
 
 		expect(harness.state.setUndoAction).toHaveBeenLastCalledWith({
-			previousTask: sourceTask,
-			appliedUpdatedAt: '2026-03-02T00:00:00.000Z'
+			changes: [
+				{
+					previousTask: sourceTask,
+					appliedVersion: 2
+				},
+				{
+					previousTask: successorTask,
+					appliedVersion: 2
+				}
+			]
 		});
 		expect(harness.state.setActionSuccess).toHaveBeenLastCalledWith('');
 	});
 
-	it('undoLastChange should restore the previous task snapshot', async () => {
+	it('undoLastChange should restore all previous task snapshots in upstream-first order', async () => {
 		const previousTask = taskFixture({
 			id: 'task-2',
 			title: '元のタスク',
@@ -581,7 +617,7 @@ describe('pageHandlers workflow integration', () => {
 			endDate: '2026-03-03',
 			progress: 10,
 			assigneeIds: ['user-1'],
-			predecessorTaskId: 'task-9'
+			predecessorTaskIds: ['task-9']
 		});
 		const currentTask = taskFixture({
 			id: 'task-2',
@@ -589,12 +625,17 @@ describe('pageHandlers workflow integration', () => {
 			startDate: '2026-03-10',
 			endDate: '2026-03-12',
 			progress: 60,
+			version: 2,
 			updatedAt: '2026-03-02T00:00:00.000Z'
 		});
 		const harness = createHandlerHarness({
 			lastUndoAction: {
-				previousTask,
-				appliedUpdatedAt: '2026-03-02T00:00:00.000Z'
+				changes: [
+					{
+						previousTask,
+						appliedVersion: 2
+					}
+				]
 			},
 			taskById: new Map<string, Task>([['task-2', currentTask]])
 		});
@@ -609,8 +650,8 @@ describe('pageHandlers workflow integration', () => {
 			endDate: '2026-03-03',
 			progress: 10,
 			assigneeIds: ['user-1'],
-			predecessorTaskId: 'task-9',
-			updatedAt: '2026-03-02T00:00:00.000Z'
+			predecessorTaskIds: ['task-9'],
+			version: 2
 		});
 		expect(harness.state.setIsUndoing).toHaveBeenNthCalledWith(1, true);
 		expect(harness.state.setIsUndoing).toHaveBeenLastCalledWith(false);
@@ -622,14 +663,19 @@ describe('pageHandlers workflow integration', () => {
 	it('undoLastChange should reject stale undo tokens', async () => {
 		const harness = createHandlerHarness({
 			lastUndoAction: {
-				previousTask: taskFixture({ id: 'task-2' }),
-				appliedUpdatedAt: '2026-03-01T00:00:00.000Z'
+				changes: [
+					{
+						previousTask: taskFixture({ id: 'task-2' }),
+						appliedVersion: 1
+					}
+				]
 			},
 			taskById: new Map<string, Task>([
 				[
 					'task-2',
 					taskFixture({
 						id: 'task-2',
+						version: 2,
 						updatedAt: '2026-03-02T00:00:00.000Z'
 					})
 				]

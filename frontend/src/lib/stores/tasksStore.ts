@@ -1,6 +1,8 @@
 import { writable } from 'svelte/store';
 import type { Readable } from 'svelte/store';
 import {
+	type ImportTaskItem,
+	type ImportTasksResult,
 	type Project,
 	type TasksRepo,
 	tasksRepo,
@@ -48,7 +50,12 @@ function areUsersEqual(left: readonly User[], right: readonly User[]): boolean {
 	for (let index = 0; index < left.length; index += 1) {
 		const a = left[index];
 		const b = right[index];
-		if (a.id !== b.id || a.name !== b.name || a.updatedAt !== b.updatedAt) {
+		if (
+			a.id !== b.id ||
+			a.name !== b.name ||
+			a.isArchived !== b.isArchived ||
+			a.updatedAt !== b.updatedAt
+		) {
 			return false;
 		}
 	}
@@ -71,8 +78,9 @@ function areTasksEqual(left: readonly Task[], right: readonly Task[]): boolean {
 			a.endDate !== b.endDate ||
 			a.progress !== b.progress ||
 			a.sortOrder !== b.sortOrder ||
+			a.version !== b.version ||
 			a.updatedAt !== b.updatedAt ||
-			a.predecessorTaskId !== b.predecessorTaskId ||
+			!areStringArraysEqual(a.predecessorTaskIds, b.predecessorTaskIds) ||
 			!areStringArraysEqual(a.assigneeIds, b.assigneeIds)
 		) {
 			return false;
@@ -194,6 +202,11 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 			const reordered = await repo.reorder(projectId, ids);
 			updateTasks(reordered);
 			return reordered;
+		},
+		async importTasks(projectId: string, items: ImportTaskItem[]): Promise<ImportTasksResult> {
+			const result = await repo.importTasks(projectId, items);
+			updateTasks(result.tasks);
+			return result;
 		}
 	};
 }

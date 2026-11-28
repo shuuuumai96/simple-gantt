@@ -145,25 +145,33 @@
 		}
 	}
 
-	async function removeUser(user: UserSummary): Promise<void> {
-		if (user.taskCount > 0 || typeof window === 'undefined') {
-			return;
-		}
-
-		const confirmed = window.confirm(`"${user.name}" を削除します。よろしいですか？`);
-		if (!confirmed) {
-			return;
+	async function toggleArchiveUser(user: UserSummary): Promise<void> {
+		if (!user.isArchived) {
+			if (typeof window === 'undefined') {
+				return;
+			}
+			const confirmed = window.confirm(
+				`"${user.name}" をアーカイブします。担当候補から除外されますが、過去の担当履歴は保持されます。よろしいですか？`
+			);
+			if (!confirmed) {
+				return;
+			}
 		}
 
 		isSubmitting = true;
 		error = '';
 		success = '';
 		try {
-			await tasksRepo.removeUser(user.id);
-			success = 'ユーザーを削除しました。';
+			await tasksRepo.updateUser(user.id, {
+				isArchived: !user.isArchived,
+				updatedAt: user.updatedAt
+			});
+			success = user.isArchived
+				? 'ユーザーのアーカイブを解除しました。'
+				: 'ユーザーをアーカイブしました。';
 			await loadUsers();
-		} catch (removeError) {
-			error = removeError instanceof Error ? removeError.message : 'ユーザー削除に失敗しました。';
+		} catch (archiveError) {
+			error = archiveError instanceof Error ? archiveError.message : 'ユーザー更新に失敗しました。';
 		} finally {
 			isSubmitting = false;
 		}
@@ -266,7 +274,16 @@
 											(editingName = (event.currentTarget as HTMLInputElement).value)}
 									/>
 								{:else}
-									<span class="font-medium text-slate-800">{user.name}</span>
+									<div class="flex items-center gap-2">
+										<span class="font-medium text-slate-800">{user.name}</span>
+										{#if user.isArchived}
+											<span
+												class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+											>
+												アーカイブ済み
+											</span>
+										{/if}
+									</div>
 								{/if}
 							</td>
 							<td class="px-4 py-2 text-right text-slate-600 tabular-nums">{user.taskCount}</td>
@@ -299,14 +316,14 @@
 										</button>
 										<button
 											type="button"
-											class="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
-											onclick={() => void removeUser(user)}
-											disabled={user.taskCount > 0 || isSubmitting}
-											title={user.taskCount > 0
-												? '担当タスクがあるため削除できません'
-												: 'ユーザーを削除'}
+											class={user.isArchived
+												? 'rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100/70 disabled:cursor-not-allowed disabled:opacity-45'
+												: 'rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-amber-200 hover:bg-amber-50/70 hover:text-amber-800 disabled:cursor-not-allowed disabled:opacity-45'}
+											onclick={() => void toggleArchiveUser(user)}
+											disabled={isSubmitting}
+											title={user.isArchived ? 'アーカイブを解除' : 'ユーザーをアーカイブ'}
 										>
-											削除
+											{user.isArchived ? '有効に戻す' : 'アーカイブ'}
 										</button>
 									{/if}
 								</div>

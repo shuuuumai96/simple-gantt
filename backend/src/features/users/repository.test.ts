@@ -7,8 +7,10 @@ const { prismaMock } = vi.hoisted(() => ({
 			create: vi.fn(),
 			findUnique: vi.fn(),
 			updateMany: vi.fn(),
-			update: vi.fn(),
-			delete: vi.fn()
+			update: vi.fn()
+		},
+		projectMember: {
+			deleteMany: vi.fn()
 		}
 	}
 }));
@@ -19,8 +21,7 @@ vi.mock('../../platform/prisma', () => ({
 
 import {
 	createUserRecord,
-	deleteUserById,
-	findUserAssigneeCountById,
+	deleteProjectMembershipsByUserId,
 	findUserById,
 	findUserUpdatedAtById,
 	listUsers,
@@ -34,17 +35,33 @@ describe('users repository', () => {
 		vi.clearAllMocks();
 	});
 
-	it('listUsers should request sorted users', async () => {
+	it('listUsers should request sorted users with archive ordering', async () => {
 		const rows = [
-			{ id: 'user-1', name: '伊藤', updatedAt: new Date('2026-02-19T00:00:00.000Z') },
-			{ id: 'user-2', name: '佐藤', updatedAt: new Date('2026-02-19T00:00:00.000Z') }
+			{
+				id: 'user-1',
+				name: '伊藤',
+				isArchived: false,
+				updatedAt: new Date('2026-02-19T00:00:00.000Z')
+			},
+			{
+				id: 'user-2',
+				name: '佐藤',
+				isArchived: true,
+				updatedAt: new Date('2026-02-19T00:00:00.000Z')
+			}
 		];
 		prismaMock.user.findMany.mockResolvedValueOnce(rows);
 
 		const actual = await listUsers();
 
 		expect(prismaMock.user.findMany).toHaveBeenCalledWith({
-			orderBy: [{ name: 'asc' }, { id: 'asc' }]
+			orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+			select: {
+				id: true,
+				name: true,
+				isArchived: true,
+				updatedAt: true
+			}
 		});
 		expect(actual).toEqual(rows);
 	});
@@ -54,6 +71,7 @@ describe('users repository', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z'),
 				_count: {
 					assignees: 2
@@ -64,10 +82,11 @@ describe('users repository', () => {
 		const actual = await listUsersWithTaskCount();
 
 		expect(prismaMock.user.findMany).toHaveBeenCalledWith({
-			orderBy: [{ name: 'asc' }, { id: 'asc' }],
+			orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 			select: {
 				id: true,
 				name: true,
+				isArchived: true,
 				updatedAt: true,
 				_count: {
 					select: {
@@ -80,17 +99,19 @@ describe('users repository', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z'),
 				taskCount: 2
 			}
 		]);
 	});
 
-	it('createUserRecord should persist id and name', async () => {
+	it('createUserRecord should persist id, name, and active archive flag', async () => {
 		prismaMock.user.create.mockImplementationOnce(
-			async (args: { data: { id: string; name: string } }) => ({
+			async (args: { data: { id: string; name: string; isArchived: boolean } }) => ({
 				id: args.data.id,
 				name: args.data.name,
+				isArchived: args.data.isArchived,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			})
 		);
@@ -100,12 +121,20 @@ describe('users repository', () => {
 		expect(prismaMock.user.create).toHaveBeenCalledWith({
 			data: {
 				id: 'user-10',
-				name: '田中'
+				name: '田中',
+				isArchived: false
+			},
+			select: {
+				id: true,
+				name: true,
+				isArchived: true,
+				updatedAt: true
 			}
 		});
 		expect(actual).toEqual({
 			id: 'user-10',
 			name: '田中',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 	});
@@ -114,6 +143,7 @@ describe('users repository', () => {
 		prismaMock.user.findUnique.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 
@@ -126,12 +156,14 @@ describe('users repository', () => {
 			select: {
 				id: true,
 				name: true,
+				isArchived: true,
 				updatedAt: true
 			}
 		});
 		expect(actual).toEqual({
 			id: 'user-1',
 			name: '伊藤',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 	});
@@ -142,7 +174,8 @@ describe('users repository', () => {
 		const actual = await updateUserWhereUpdatedAt({
 			userId: 'user-1',
 			expectedUpdatedAt: new Date('2026-02-19T00:00:00.000Z'),
-			name: '更新'
+			name: '更新',
+			isArchived: true
 		});
 
 		expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
@@ -151,7 +184,8 @@ describe('users repository', () => {
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			},
 			data: {
-				name: '更新'
+				name: '更新',
+				isArchived: true
 			}
 		});
 		expect(actual).toBe(1);
@@ -161,27 +195,31 @@ describe('users repository', () => {
 		prismaMock.user.update.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '更新',
+			isArchived: true,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
-		const actual = await updateUserById('user-1', '更新');
+		const actual = await updateUserById('user-1', { name: '更新', isArchived: true });
 
 		expect(prismaMock.user.update).toHaveBeenCalledWith({
 			where: {
 				id: 'user-1'
 			},
 			data: {
-				name: '更新'
+				name: '更新',
+				isArchived: true
 			},
 			select: {
 				id: true,
 				name: true,
+				isArchived: true,
 				updatedAt: true
 			}
 		});
 		expect(actual).toEqual({
 			id: 'user-1',
 			name: '更新',
+			isArchived: true,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 	});
@@ -197,23 +235,12 @@ describe('users repository', () => {
 		await expect(findUserUpdatedAtById('user-2')).resolves.toBeNull();
 	});
 
-	it('findUserAssigneeCountById should return count or null', async () => {
-		prismaMock.user.findUnique
-			.mockResolvedValueOnce({ id: 'user-1', _count: { assignees: 3 } })
-			.mockResolvedValueOnce(null);
+	it('deleteProjectMembershipsByUserId should delete project memberships by userId', async () => {
+		await deleteProjectMembershipsByUserId('user-1');
 
-		await expect(findUserAssigneeCountById('user-1')).resolves.toBe(3);
-		await expect(findUserAssigneeCountById('user-2')).resolves.toBeNull();
-	});
-
-	it('deleteUserById should delete by id', async () => {
-		prismaMock.user.delete.mockResolvedValueOnce({ id: 'user-1' });
-
-		await deleteUserById('user-1');
-
-		expect(prismaMock.user.delete).toHaveBeenCalledWith({
+		expect(prismaMock.projectMember.deleteMany).toHaveBeenCalledWith({
 			where: {
-				id: 'user-1'
+				userId: 'user-1'
 			}
 		});
 	});

@@ -1,4 +1,5 @@
 export { isoDateSchema } from './tasks/common';
+export { addDays, diffDays, fromIsoDate, toIsoDate } from './tasks/date';
 
 export {
 	createProjectSchema,
@@ -22,15 +23,19 @@ export type { CreateUserInput, UpdateUserInput, User, UserSummary } from './task
 
 export {
 	createTaskSchema,
+	importTaskItemSchema,
+	importTasksResultSchema,
+	importTasksSchema,
 	reorderTasksSchema,
-	taskHistoryEntrySchema,
 	taskSchema,
 	updateTaskSchema
 } from './tasks/tasks';
 export type {
 	CreateTaskInput,
+	ImportTaskItem,
+	ImportTasksInput,
+	ImportTasksResult,
 	ReorderTasksInput,
 	Task,
-	TaskHistoryEntry,
 	UpdateTaskInput
 } from './tasks/tasks';

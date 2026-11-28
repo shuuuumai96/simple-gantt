@@ -8,42 +8,33 @@ datasource db {
 }
 
 model Task {
-  id                String         @id
-  projectId         String         @default("project-default")
-  predecessorTaskId String?
-  title             String
-  note              String         @default("")
-  startDate         String
-  endDate           String
-  progress          Int
-  sortOrder         Int
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
-  project           Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  assignees         TaskAssignee[]
-  predecessor       Task?          @relation("TaskDependency", fields: [predecessorTaskId], references: [id], onDelete: SetNull)
-  dependents        Task[]         @relation("TaskDependency")
+  id           String           @id
+  projectId    String           @default("project-default")
+  title        String
+  note         String           @default("")
+  startDate    String
+  endDate      String
+  progress     Int
+  sortOrder    Int
+  version      Int              @default(1)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  assignees    TaskAssignee[]
+  predecessors TaskDependency[] @relation("TaskPredecessors")
+  successors   TaskDependency[] @relation("TaskSuccessors")
 
   @@index([projectId, sortOrder])
-  @@index([projectId, predecessorTaskId])
 }
 
-model TaskHistory {
-  id                String   @id
+model TaskDependency {
   taskId            String
-  projectId         String
-  action            String
-  changedFields     String
-  title             String
-  note              String   @default("")
-  startDate         String
-  endDate           String
-  progress          Int
-  assigneeIds       String
-  predecessorTaskId String?
-  createdAt         DateTime @default(now())
+  predecessorTaskId String
+  task              Task   @relation("TaskPredecessors", fields: [taskId], references: [id], onDelete: Cascade)
+  predecessor       Task   @relation("TaskSuccessors", fields: [predecessorTaskId], references: [id], onDelete: Cascade)
 
-  @@index([projectId, taskId, createdAt])
+  @@id([taskId, predecessorTaskId])
+  @@index([predecessorTaskId])
 }
 
 model Project {
@@ -59,6 +50,7 @@ model Project {
 model User {
   id                 String          @id
   name               String
+  isArchived         Boolean         @default(false)
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @default(now()) @updatedAt
   assignees          TaskAssignee[]

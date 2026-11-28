@@ -3,6 +3,8 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import type { Task } from '$lib/data/tasks/repo';
 
+import type { UndoTaskUpdate } from '$lib/features/gantt/undo';
+
 type LifecycleParams = {
 	refreshProject: (projectId: string) => Promise<unknown>;
 	getSyncState: () => {
@@ -22,8 +24,12 @@ type LifecycleParams = {
 	onProjects: (
 		projects: Array<{ id: string; name: string; sortOrder: number; updatedAt: string }>
 	) => void;
-	onUsers: (users: Array<{ id: string; name: string; updatedAt: string }>) => void;
-	onProjectMembers: (users: Array<{ id: string; name: string; updatedAt: string }>) => void;
+	onUsers: (
+		users: Array<{ id: string; name: string; isArchived: boolean; updatedAt: string }>
+	) => void;
+	onProjectMembers: (
+		users: Array<{ id: string; name: string; isArchived: boolean; updatedAt: string }>
+	) => void;
 	onSyncError: (message: string) => void;
 	onInitializeSuccess: (projectId: string) => void;
 	onInitializeError: (message: string) => void;
@@ -54,7 +60,7 @@ type EffectsParams = {
 
 type HandlerState = {
 	setIsExporting: (value: boolean) => void;
-	setUndoAction: (value: { previousTask: Task; appliedUpdatedAt: string } | null) => void;
+	setUndoAction: (value: UndoTaskUpdate | null) => void;
 };
 
 const harness = vi.hoisted(() => {
@@ -67,12 +73,13 @@ const harness = vi.hoisted(() => {
 		createMissingUsersAndContinue: vi.fn(async () => undefined),
 		reorderTasks: vi.fn(async () => undefined),
 		openCreateModal: vi.fn(),
-		openTaskEditPage: vi.fn(() => undefined),
+		openEditModal: vi.fn(() => undefined),
 		submitTask: vi.fn(async () => undefined),
 		deleteSelectedTask: vi.fn(async () => undefined),
 		commitTaskDateRange: vi.fn(async () => undefined),
 		undoLastChange: vi.fn(async () => undefined),
 		toggleFormAssignee: vi.fn(() => undefined),
+		toggleFormPredecessor: vi.fn(() => undefined),
 		setTaskDatePreview: vi.fn(() => undefined),
 		clearTaskDatePreview: vi.fn(() => undefined)
 	};
@@ -144,6 +151,7 @@ function userFixture() {
 	return {
 		id: 'user-1',
 		name: '伊藤',
+		isArchived: false,
 		updatedAt: '2026-03-01T00:00:00.000Z'
 	};
 }
@@ -158,9 +166,10 @@ function taskFixture(overrides: Partial<Task> = {}): Task {
 		endDate: '2026-03-03',
 		progress: 20,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: ['user-1'],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...overrides
 	};
 }
@@ -189,6 +198,7 @@ function seedPageState(): void {
 			startDate: '2026-03-04',
 			endDate: '2026-03-06',
 			sortOrder: 1,
+			version: 1,
 			updatedAt: '2026-03-02T00:00:00.000Z'
 		})
 	]);
@@ -265,16 +275,20 @@ describe('/+page.svelte bindings', () => {
 		await expect.element(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
 
 		harness.handlerState?.setUndoAction({
-			previousTask: taskFixture(),
-			appliedUpdatedAt: '2026-03-02T00:00:00.000Z'
+			changes: [
+				{
+					previousTask: taskFixture(),
+					appliedVersion: 2
+				}
+			]
 		});
 		await expect.element(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
 		await page.getByRole('button', { name: 'Undo' }).click();
 		expect(harness.handlers.undoLastChange).toHaveBeenCalledTimes(1);
 
 		await page.getByRole('button', { name: '編集' }).click();
-		expect(harness.handlers.openTaskEditPage).toHaveBeenCalledTimes(1);
-		harness.handlers.openTaskEditPage.mockClear();
+		expect(harness.handlers.openEditModal).toHaveBeenCalledTimes(1);
+		harness.handlers.openEditModal.mockClear();
 
 		await page.getByRole('button', { name: '出力' }).click();
 		await page.getByRole('button', { name: 'CSV' }).click();
@@ -296,7 +310,7 @@ describe('/+page.svelte bindings', () => {
 		});
 
 		secondListRow.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-		expect(harness.handlers.openTaskEditPage).toHaveBeenCalledWith(
+		expect(harness.handlers.openEditModal).toHaveBeenCalledWith(
 			expect.objectContaining({ id: 'task-2', title: '実装' })
 		);
 
@@ -320,7 +334,7 @@ describe('/+page.svelte bindings', () => {
 		firstListRow.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
 		expect(harness.handlers.reorderTasks).toHaveBeenCalledWith('task-1', 'task-2');
 
-		harness.handlers.openTaskEditPage.mockClear();
+		harness.handlers.openEditModal.mockClear();
 		const timelineTask = [...document.querySelectorAll('button[title]')].find((element) =>
 			element.getAttribute('title')?.startsWith('要件確認 / 担当: 伊藤')
 		);
@@ -328,7 +342,7 @@ describe('/+page.svelte bindings', () => {
 			throw new Error('expected timeline task');
 		}
 		timelineTask.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-		expect(harness.handlers.openTaskEditPage).toHaveBeenCalledWith(
+		expect(harness.handlers.openEditModal).toHaveBeenCalledWith(
 			expect.objectContaining({ id: 'task-1', title: '要件確認' })
 		);
 	});

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Task, User } from '$lib/data/tasks/repo';
+	import { collectUnavailablePredecessorIds } from '$lib/features/gantt/state';
 
 	type ModalMode = 'create' | 'edit';
 
@@ -12,10 +13,11 @@
 		endDate,
 		progress,
 		users,
+		allUsers,
 		tasks,
 		currentTaskId,
 		assigneeIds,
-		predecessorTaskId,
+		predecessorTaskIds,
 		error,
 		isSubmitting,
 		onClose,
@@ -26,7 +28,7 @@
 		onEndDateChange,
 		onProgressChange,
 		onToggleAssignee,
-		onPredecessorChange
+		onTogglePredecessor
 	} = $props<{
 		open: boolean;
 		mode: ModalMode;
@@ -36,10 +38,11 @@
 		endDate: string;
 		progress: number;
 		users: readonly User[];
+		allUsers?: readonly User[];
 		tasks: readonly Task[];
 		currentTaskId: string | null;
 		assigneeIds: string[];
-		predecessorTaskId: string;
+		predecessorTaskIds: string[];
 		error: string;
 		isSubmitting: boolean;
 		onClose: () => void;
@@ -50,14 +53,39 @@
 		onEndDateChange: (value: string) => void;
 		onProgressChange: (value: number) => void;
 		onToggleAssignee: (userId: string) => void;
-		onPredecessorChange: (taskId: string) => void;
+		onTogglePredecessor: (taskId: string) => void;
 	}>();
 
+	const assigneeOptions = $derived.by(() => {
+		const activeMembers = users.filter((user: User) => !user.isArchived);
+		const activeMemberIds = new Set(activeMembers.map((user: User) => user.id));
+		const fallbackPool = allUsers ?? users;
+		const retainedUsers = fallbackPool.filter(
+			(user: User) => assigneeIds.includes(user.id) && !activeMemberIds.has(user.id)
+		);
+		return [
+			...activeMembers.map((user: User) => ({ user, suffix: '' })),
+			...retainedUsers.map((user: User) => ({
+				user,
+				suffix: user.isArchived ? ' (アーカイブ済み)' : ' (メンバー外)'
+			}))
+		];
+	});
+
 	const selectedUsers = $derived.by(() =>
-		users.filter((user: User) => assigneeIds.includes(user.id))
+		assigneeOptions
+			.filter((entry) => assigneeIds.includes(entry.user.id))
+			.map((entry) => ({ ...entry.user, label: `${entry.user.name}${entry.suffix}` }))
+	);
+
+	const unavailablePredecessorIds = $derived.by(() =>
+		collectUnavailablePredecessorIds(tasks, currentTaskId)
 	);
 	const availablePredecessors = $derived.by(() =>
-		tasks.filter((task: Task) => task.id !== currentTaskId)
+		tasks.filter((task: Task) => !unavailablePredecessorIds.has(task.id))
+	);
+	const selectedPredecessors = $derived.by(() =>
+		tasks.filter((task: Task) => predecessorTaskIds.includes(task.id))
 	);
 </script>
 
@@ -72,7 +100,7 @@
 		}}
 	>
 		<div
-			class="w-full max-w-md rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
+			class="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="task-modal-title"
@@ -93,7 +121,7 @@
 
 			<form class="grid gap-3" onsubmit={onSubmit}>
 				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>title</span>
+					<span>タイトル</span>
 					<input
 						type="text"
 						name="taskTitle"
@@ -104,7 +132,7 @@
 					/>
 				</label>
 				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>note</span>
+					<span>メモ</span>
 					<textarea
 						name="taskNote"
 						class="min-h-24 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
@@ -113,30 +141,33 @@
 						placeholder="メモを入力"
 					></textarea>
 				</label>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<label class="grid gap-1 text-sm font-semibold text-slate-700">
+						<span>開始日</span>
+						<input
+							type="date"
+							name="taskStartDate"
+							class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
+							value={startDate}
+							oninput={(event) =>
+								onStartDateChange((event.currentTarget as HTMLInputElement).value)}
+							required
+						/>
+					</label>
+					<label class="grid gap-1 text-sm font-semibold text-slate-700">
+						<span>終了日</span>
+						<input
+							type="date"
+							name="taskEndDate"
+							class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
+							value={endDate}
+							oninput={(event) => onEndDateChange((event.currentTarget as HTMLInputElement).value)}
+							required
+						/>
+					</label>
+				</div>
 				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>startDate</span>
-					<input
-						type="date"
-						name="taskStartDate"
-						class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
-						value={startDate}
-						oninput={(event) => onStartDateChange((event.currentTarget as HTMLInputElement).value)}
-						required
-					/>
-				</label>
-				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>endDate</span>
-					<input
-						type="date"
-						name="taskEndDate"
-						class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
-						value={endDate}
-						oninput={(event) => onEndDateChange((event.currentTarget as HTMLInputElement).value)}
-						required
-					/>
-				</label>
-				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>progress (0..100)</span>
+					<span>進捗 (%)</span>
 					<input
 						type="number"
 						name="taskProgress"
@@ -149,26 +180,50 @@
 						required
 					/>
 				</label>
-				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>predecessor</span>
-					<select
-						name="taskPredecessorTaskId"
-						class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
-						value={predecessorTaskId}
-						onchange={(event) =>
-							onPredecessorChange((event.currentTarget as HTMLSelectElement).value)}
+				<div class="grid gap-1 text-sm font-semibold text-slate-700">
+					<span>先行タスク ({predecessorTaskIds.length})</span>
+					<div
+						class="flex min-h-8 flex-wrap gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1"
 					>
-						<option value="">なし</option>
-						{#each availablePredecessors as task (task.id)}
-							<option value={task.id}>
-								{task.title} (end: {task.endDate}, {task.progress}%)
-							</option>
-						{/each}
-					</select>
-				</label>
+						{#if selectedPredecessors.length === 0}
+							<span class="text-xs font-normal text-slate-500">なし</span>
+						{:else}
+							{#each selectedPredecessors as task (task.id)}
+								<span
+									class="max-w-44 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700"
+								>
+									{task.title}
+								</span>
+							{/each}
+						{/if}
+					</div>
+					<div
+						class="grid max-h-32 gap-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2"
+					>
+						{#if availablePredecessors.length === 0}
+							<span class="text-xs font-normal text-slate-500">選択可能なタスクがありません</span>
+						{:else}
+							{#each availablePredecessors as task (task.id)}
+								<label class="flex items-center gap-2 text-sm font-normal text-slate-700">
+									<input
+										type="checkbox"
+										name="taskPredecessorTaskIds"
+										value={task.id}
+										class="h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-500"
+										checked={predecessorTaskIds.includes(task.id)}
+										onchange={() => onTogglePredecessor(task.id)}
+									/>
+									<span class="truncate">
+										{task.title} (終了: {task.endDate}, {task.progress}%)
+									</span>
+								</label>
+							{/each}
+						{/if}
+					</div>
+				</div>
 
 				<div class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>assignees ({assigneeIds.length})</span>
+					<span>担当者 ({assigneeIds.length})</span>
 					<div
 						class="flex min-h-8 flex-wrap gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1"
 					>
@@ -177,25 +232,25 @@
 						{:else}
 							{#each selectedUsers as user (user.id)}
 								<span
-									class="max-w-24 truncate rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-800"
+									class="max-w-32 truncate rounded bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-800"
 								>
-									{user.name}
+									{user.label}
 								</span>
 							{/each}
 						{/if}
 					</div>
 					<div class="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
-						{#each users as user (user.id)}
+						{#each assigneeOptions as entry (entry.user.id)}
 							<label class="flex items-center gap-2 text-sm font-normal text-slate-700">
 								<input
 									type="checkbox"
 									name="taskAssigneeIds"
-									value={user.id}
+									value={entry.user.id}
 									class="h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-500"
-									checked={assigneeIds.includes(user.id)}
-									onchange={() => onToggleAssignee(user.id)}
+									checked={assigneeIds.includes(entry.user.id)}
+									onchange={() => onToggleAssignee(entry.user.id)}
 								/>
-								<span>{user.name}</span>
+								<span class="truncate">{entry.user.name}{entry.suffix}</span>
 							</label>
 						{/each}
 					</div>
@@ -211,14 +266,14 @@
 						class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100"
 						onclick={onClose}
 					>
-						Cancel
+						キャンセル
 					</button>
 					<button
 						type="submit"
 						class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-45"
 						disabled={isSubmitting}
 					>
-						{isSubmitting ? 'Saving...' : 'Save'}
+						{isSubmitting ? '保存中...' : '保存'}
 					</button>
 				</div>
 			</form>

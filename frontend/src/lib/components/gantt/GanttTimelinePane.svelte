@@ -115,7 +115,7 @@
 		}
 		const minStart = tasks.reduce(
 			(min: string, task: Task) => (task.startDate < min ? task.startDate : min),
-			tasks[0].startDate
+			today
 		);
 		return addDays(minStart, -TIMELINE_PADDING_DAYS);
 	});
@@ -127,7 +127,7 @@
 		}
 		const maxEnd = tasks.reduce(
 			(max: string, task: Task) => (task.endDate > max ? task.endDate : max),
-			tasks[0].endDate
+			today
 		);
 		return addDays(maxEnd, TIMELINE_PADDING_DAYS);
 	});
@@ -299,41 +299,43 @@
 		}
 
 		for (const [toIndex, task] of tasks.entries()) {
-			if (!task.predecessorTaskId) {
+			if (task.predecessorTaskIds.length === 0) {
 				continue;
 			}
-			const predecessor = taskById[task.predecessorTaskId];
-			if (!predecessor) {
-				continue;
-			}
-			const fromIndex = taskIndexById[predecessor.id];
-			if (fromIndex === undefined) {
-				continue;
-			}
-			const predecessorGeometry = taskGeometryById[predecessor.id];
-			const taskGeometry = taskGeometryById[task.id];
-			if (!predecessorGeometry || !taskGeometry) {
-				continue;
-			}
+			for (const predecessorTaskId of task.predecessorTaskIds) {
+				const predecessor = taskById[predecessorTaskId];
+				if (!predecessor) {
+					continue;
+				}
+				const fromIndex = taskIndexById[predecessor.id];
+				if (fromIndex === undefined) {
+					continue;
+				}
+				const predecessorGeometry = taskGeometryById[predecessor.id];
+				const taskGeometry = taskGeometryById[task.id];
+				if (!predecessorGeometry || !taskGeometry) {
+					continue;
+				}
 
-			const fromX = predecessorGeometry.right;
-			const toX = taskGeometry.left;
-			const fromY = fromIndex * TASK_ROW_HEIGHT + TASK_BAR_CENTER_Y;
-			const toY = toIndex * TASK_ROW_HEIGHT + TASK_BAR_CENTER_Y;
+				const fromX = predecessorGeometry.right;
+				const toX = taskGeometry.left;
+				const fromY = fromIndex * TASK_ROW_HEIGHT + TASK_BAR_CENTER_Y;
+				const toY = toIndex * TASK_ROW_HEIGHT + TASK_BAR_CENTER_Y;
 
-			links.push({
-				id: `${predecessor.id}->${task.id}`,
-				path: buildDependencyPath({
-					fromX,
-					toX,
-					fromY,
-					toY,
-					rowHeight: TASK_ROW_HEIGHT,
-					bendOffset: LINK_BEND_OFFSET
-				}),
-				arrowPoints: `${toX},${toY} ${toX - 6},${toY - 4} ${toX - 6},${toY + 4}`,
-				isViolation: taskGeometry.startDate < predecessorGeometry.endDate
-			});
+				links.push({
+					id: `${predecessor.id}->${task.id}`,
+					path: buildDependencyPath({
+						fromX,
+						toX,
+						fromY,
+						toY,
+						rowHeight: TASK_ROW_HEIGHT,
+						bendOffset: LINK_BEND_OFFSET
+					}),
+					arrowPoints: `${toX},${toY} ${toX - 6},${toY - 4} ${toX - 6},${toY + 4}`,
+					isViolation: taskGeometry.startDate <= predecessorGeometry.endDate
+				});
+			}
 		}
 
 		return links;

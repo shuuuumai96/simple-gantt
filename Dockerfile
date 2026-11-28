@@ -87,9 +87,7 @@ COPY prisma/schema.prisma prisma/schema.prisma
 FROM base AS frontend-deps
 
 # Build frontend in API mode with same-origin /api requests.
-ARG VITE_TASKS_DATA_SOURCE=api
 ARG VITE_API_BASE_URL=/
-ENV VITE_TASKS_DATA_SOURCE=$VITE_TASKS_DATA_SOURCE
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./

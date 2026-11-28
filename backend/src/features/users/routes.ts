@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import {
 	createUserController,
-	deleteUserController,
 	listUsersController,
 	listUserSummariesController,
 	updateUserController
@@ -14,7 +13,6 @@ export function createUserRoutes(): Hono {
 	app.get('/summary', listUserSummariesController);
 	app.post('/', createUserController);
 	app.patch('/:id', updateUserController);
-	app.delete('/:id', deleteUserController);
 
 	return app;
 }

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Project, Task } from '$lib/data/tasks/repo';
+import type { ImportTaskItem, Project, Task } from '$lib/data/tasks/repo';
 import {
 	changeProjectSelectionAction,
 	createMissingUsersAction,
@@ -10,8 +10,7 @@ import {
 	reorderTasksAction,
 	shouldEnableGanttSync,
 	submitTaskAction,
-	type GanttTasksStore,
-	type TaskImportDraft
+	type GanttTasksStore
 } from './actions';
 
 function projectFixture(partial: Partial<Project> = {}): Project {
@@ -34,9 +33,10 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-02-21',
 		progress: 0,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -48,7 +48,8 @@ describe('gantt actions', () => {
 		create: vi.fn(),
 		update: vi.fn(),
 		remove: vi.fn(),
-		reorder: vi.fn()
+		reorder: vi.fn(),
+		importTasks: vi.fn()
 	} satisfies GanttTasksStore;
 
 	beforeEach(() => {
@@ -107,8 +108,8 @@ describe('gantt actions', () => {
 		expect(store.load).toHaveBeenCalledWith('project-a');
 	});
 
-	it('submitTaskAction should update by reusing updatedAt from source task', async () => {
-		store.update.mockResolvedValueOnce(taskFixture({ id: 'task-updated' }));
+	it('submitTaskAction should update by reusing version from source task', async () => {
+		store.update.mockResolvedValueOnce(taskFixture({ id: 'task-updated', version: 2 }));
 
 		const result = await submitTaskAction({
 			store,
@@ -121,10 +122,10 @@ describe('gantt actions', () => {
 				endDate: '2026-02-21',
 				progress: 10,
 				assigneeIds: [],
-				predecessorTaskId: null
+				predecessorTaskIds: []
 			},
 			editingTaskId: 'task-1',
-			sourceTask: taskFixture()
+			sourceTask: taskFixture({ version: 3 })
 		});
 
 		expect(result).toEqual({
@@ -138,8 +139,8 @@ describe('gantt actions', () => {
 			endDate: '2026-02-21',
 			progress: 10,
 			assigneeIds: [],
-			predecessorTaskId: null,
-			updatedAt: '2026-02-20T00:00:00.000Z'
+			predecessorTaskIds: [],
+			version: 3
 		});
 	});
 
@@ -158,7 +159,7 @@ describe('gantt actions', () => {
 					endDate: '2026-02-21',
 					progress: 10,
 					assigneeIds: [],
-					predecessorTaskId: null
+					predecessorTaskIds: []
 				},
 				editingTaskId: null,
 				sourceTask: null
@@ -180,7 +181,7 @@ describe('gantt actions', () => {
 					endDate: '2026-02-21',
 					progress: 10,
 					assigneeIds: [],
-					predecessorTaskId: null
+					predecessorTaskIds: []
 				},
 				editingTaskId: null,
 				sourceTask: null
@@ -191,74 +192,49 @@ describe('gantt actions', () => {
 		});
 	});
 
-	it('importTasksAction should create tasks first and then resolve predecessor ids', async () => {
-		const drafts: TaskImportDraft[] = [
+	it('importTasksAction should submit all items in a single backend import call', async () => {
+		const items: ImportTaskItem[] = [
 			{
-				sourceTaskId: 'source-task-1',
-				predecessorSourceTaskId: null,
-				createInput: {
-					title: '要件確認',
-					note: '',
-					startDate: '2026-02-20',
-					endDate: '2026-02-21',
-					progress: 40,
-					assigneeIds: [],
-					predecessorTaskId: null
-				}
+				taskId: 'source-task-1',
+				title: '要件確認',
+				note: '',
+				startDate: '2026-02-20',
+				endDate: '2026-02-21',
+				progress: 40,
+				assigneeIds: [],
+				predecessorTaskIds: []
 			},
 			{
-				sourceTaskId: 'source-task-2',
-				predecessorSourceTaskId: 'source-task-1',
-				createInput: {
-					title: '実装',
-					note: '',
-					startDate: '2026-02-22',
-					endDate: '2026-02-23',
-					progress: 20,
-					assigneeIds: [],
-					predecessorTaskId: null
-				}
+				taskId: 'source-task-2',
+				title: '実装',
+				note: '',
+				startDate: '2026-02-22',
+				endDate: '2026-02-23',
+				progress: 20,
+				assigneeIds: [],
+				predecessorTaskIds: ['source-task-1']
 			}
 		];
 
-		store.create
-			.mockResolvedValueOnce(
-				taskFixture({
-					id: 'created-1',
-					updatedAt: '2026-02-20T01:00:00.000Z'
-				})
-			)
-			.mockResolvedValueOnce(
-				taskFixture({
-					id: 'created-2',
-					updatedAt: '2026-02-20T02:00:00.000Z'
-				})
-			);
-		store.update.mockResolvedValueOnce(
-			taskFixture({
-				id: 'created-2',
-				updatedAt: '2026-02-20T03:00:00.000Z',
-				predecessorTaskId: 'created-1'
-			})
-		);
+		store.importTasks.mockResolvedValueOnce({
+			importedCount: 2,
+			createdCount: 1,
+			updatedCount: 1,
+			tasks: []
+		});
 
 		const result = await importTasksAction({
 			store,
 			projectId: 'project-1',
-			drafts
+			items
 		});
 
 		expect(result).toEqual({
 			kind: 'ok',
 			importedCount: 2
 		});
-		expect(store.create).toHaveBeenNthCalledWith(1, 'project-1', drafts[0]?.createInput);
-		expect(store.create).toHaveBeenNthCalledWith(2, 'project-1', drafts[1]?.createInput);
-		expect(store.update).toHaveBeenCalledTimes(1);
-		expect(store.update).toHaveBeenCalledWith('project-1', 'created-2', {
-			updatedAt: '2026-02-20T02:00:00.000Z',
-			predecessorTaskId: 'created-1'
-		});
+		expect(store.importTasks).toHaveBeenCalledTimes(1);
+		expect(store.importTasks).toHaveBeenCalledWith('project-1', items);
 	});
 
 	it('importTasksAction should return contract errors for empty input and missing project', async () => {
@@ -266,7 +242,7 @@ describe('gantt actions', () => {
 			importTasksAction({
 				store,
 				projectId: '',
-				drafts: []
+				items: []
 			})
 		).resolves.toEqual({
 			kind: 'error',
@@ -277,7 +253,7 @@ describe('gantt actions', () => {
 			importTasksAction({
 				store,
 				projectId: 'project-1',
-				drafts: []
+				items: []
 			})
 		).resolves.toEqual({
 			kind: 'error',
@@ -291,11 +267,13 @@ describe('gantt actions', () => {
 			.mockResolvedValueOnce({
 				id: 'user-10',
 				name: '新規A',
+				isArchived: false,
 				updatedAt: '2026-02-23T00:00:00.000Z'
 			})
 			.mockResolvedValueOnce({
 				id: 'user-11',
 				name: '新規B',
+				isArchived: false,
 				updatedAt: '2026-02-23T00:00:00.000Z'
 			});
 
@@ -310,11 +288,13 @@ describe('gantt actions', () => {
 				{
 					id: 'user-10',
 					name: '新規A',
+					isArchived: false,
 					updatedAt: '2026-02-23T00:00:00.000Z'
 				},
 				{
 					id: 'user-11',
 					name: '新規B',
+					isArchived: false,
 					updatedAt: '2026-02-23T00:00:00.000Z'
 				}
 			],
@@ -365,7 +345,7 @@ describe('gantt actions', () => {
 				taskId: 'task-1',
 				startDate: '2026-02-20',
 				endDate: '2026-02-21',
-				updatedAt: '2026-02-20T00:00:00.000Z'
+				version: 1
 			})
 		).resolves.toEqual({
 			kind: 'error',
@@ -432,7 +412,7 @@ describe('gantt actions', () => {
 		store.reorder.mockResolvedValueOnce([]);
 		store.remove.mockResolvedValueOnce(undefined);
 		store.update.mockResolvedValueOnce(taskFixture());
-		store.create.mockRejectedValueOnce(new Error('create failed'));
+		store.importTasks.mockRejectedValueOnce(new Error('import failed'));
 
 		await expect(
 			reorderTasksAction({
@@ -455,7 +435,7 @@ describe('gantt actions', () => {
 				taskId: 'task-1',
 				startDate: '2026-02-20',
 				endDate: '2026-02-21',
-				updatedAt: '2026-02-20T00:00:00.000Z'
+				version: 1
 			})
 		).resolves.toEqual({
 			kind: 'ok',
@@ -465,25 +445,22 @@ describe('gantt actions', () => {
 			importTasksAction({
 				store,
 				projectId: 'project-1',
-				drafts: [
+				items: [
 					{
-						sourceTaskId: null,
-						predecessorSourceTaskId: null,
-						createInput: {
-							title: '失敗タスク',
-							note: '',
-							startDate: '2026-02-20',
-							endDate: '2026-02-21',
-							progress: 0,
-							assigneeIds: [],
-							predecessorTaskId: null
-						}
+						taskId: null,
+						title: '失敗タスク',
+						note: '',
+						startDate: '2026-02-20',
+						endDate: '2026-02-21',
+						progress: 0,
+						assigneeIds: [],
+						predecessorTaskIds: []
 					}
 				]
 			})
 		).resolves.toEqual({
 			kind: 'error',
-			message: 'create failed'
+			message: 'import failed'
 		});
 		await expect(
 			createMissingUsersAction({

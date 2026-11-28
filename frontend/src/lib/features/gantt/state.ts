@@ -1,6 +1,6 @@
 import type { CreateTaskInput, Task, User } from '$lib/data/tasks/repo';
 import { UNASSIGNED_ASSIGNEE, type TaskFilters } from './filterStorage';
-import { addDays, toIsoDate } from './date';
+import { addDays, diffDays, toIsoDate } from './date';
 import type { TaskDateRange } from './types';
 
 export type TaskFormInput = {
@@ -10,7 +10,7 @@ export type TaskFormInput = {
 	endDate: string;
 	progress: number;
 	assigneeIds: string[];
-	predecessorTaskId: string;
+	predecessorTaskIds: string[];
 };
 
 export function orderTasksForDisplay(tasks: Task[]): Task[] {
@@ -143,6 +143,13 @@ function isTaskLookupMap(taskById: TaskLookup): taskById is ReadonlyMap<string, 
 	return taskById instanceof Map;
 }
 
+function lookupTask(taskById: TaskLookup | undefined, taskId: string): Task | undefined {
+	if (!taskById) {
+		return undefined;
+	}
+	return isTaskLookupMap(taskById) ? taskById.get(taskId) : taskById[taskId];
+}
+
 export function trimTaskDatePreviews(
 	taskDatePreviews: Record<string, TaskDateRange>,
 	visibleTasks: Task[]
@@ -225,7 +232,7 @@ export function reorderTaskIds(
 	return nextOrdered.map((task) => task.id);
 }
 
-export function validateTaskForm(form: TaskFormInput): string | null {
+export function validateTaskForm(form: TaskFormInput, taskById?: TaskLookup): string | null {
 	if (form.title.trim().length === 0) {
 		return 'タイトルは必須です。';
 	}
@@ -234,6 +241,14 @@ export function validateTaskForm(form: TaskFormInput): string | null {
 	}
 	if (!Number.isFinite(form.progress) || form.progress < 0 || form.progress > 100) {
 		return '進捗は0から100の範囲で入力してください。';
+	}
+	if (taskById) {
+		for (const predecessorId of form.predecessorTaskIds) {
+			const predecessor = lookupTask(taskById, predecessorId);
+			if (predecessor && form.startDate <= predecessor.endDate) {
+				return '開始日は先行タスクの終了日の翌日以降にしてください。';
+			}
+		}
 	}
 	return null;
 }
@@ -246,7 +261,7 @@ export function toCreateTaskInput(form: TaskFormInput): CreateTaskInput {
 		endDate: form.endDate,
 		progress: form.progress,
 		assigneeIds: [...form.assigneeIds],
-		predecessorTaskId: form.predecessorTaskId || null
+		predecessorTaskIds: [...new Set(form.predecessorTaskIds)]
 	};
 }
 
@@ -257,8 +272,22 @@ export function createTaskFormForCreate(
 	const startDate = toIsoDate(now);
 	return {
 		...baseForm,
+		assigneeIds: [...baseForm.assigneeIds],
+		predecessorTaskIds: [...baseForm.predecessorTaskIds],
 		startDate,
 		endDate: addDays(startDate, 2)
+	};
+}
+
+export function createTaskFormForEdit(task: Task): TaskFormInput {
+	return {
+		title: task.title,
+		note: task.note,
+		startDate: task.startDate,
+		endDate: task.endDate,
+		progress: task.progress,
+		assigneeIds: [...task.assigneeIds],
+		predecessorTaskIds: [...task.predecessorTaskIds]
 	};
 }
 
@@ -269,19 +298,88 @@ export function toggleAssignee(assigneeIds: string[], userId: string): string[] 
 	return [...assigneeIds, userId];
 }
 
+export function togglePredecessor(predecessorTaskIds: readonly string[], taskId: string): string[] {
+	if (predecessorTaskIds.includes(taskId)) {
+		return predecessorTaskIds.filter((id) => id !== taskId);
+	}
+	return [...predecessorTaskIds, taskId];
+}
+
+export function collectUnavailablePredecessorIds(
+	tasks: readonly Task[],
+	currentTaskId: string | null
+): Set<string> {
+	const unavailable = new Set<string>();
+	if (!currentTaskId) {
+		return unavailable;
+	}
+
+	const successorsById = new Map<string, string[]>();
+	for (const task of tasks) {
+		for (const predId of task.predecessorTaskIds) {
+			const list = successorsById.get(predId) ?? [];
+			list.push(task.id);
+			successorsById.set(predId, list);
+		}
+	}
+
+	const queue = [currentTaskId];
+	while (queue.length > 0) {
+		const id = queue.shift()!;
+		if (unavailable.has(id)) {
+			continue;
+		}
+		unavailable.add(id);
+		for (const successorId of successorsById.get(id) ?? []) {
+			queue.push(successorId);
+		}
+	}
+
+	return unavailable;
+}
+
+export function applyPredecessorDateFloor(
+	form: Pick<TaskFormInput, 'startDate' | 'endDate' | 'predecessorTaskIds'>,
+	taskById: TaskLookup
+): { startDate: string; endDate: string } {
+	let maxPredEnd = '';
+	for (const predId of form.predecessorTaskIds) {
+		const pred = lookupTask(taskById, predId);
+		if (pred && pred.endDate > maxPredEnd) {
+			maxPredEnd = pred.endDate;
+		}
+	}
+
+	if (!maxPredEnd) {
+		return { startDate: form.startDate, endDate: form.endDate };
+	}
+
+	const requiredStart = addDays(maxPredEnd, 1);
+	if (form.startDate >= requiredStart) {
+		return { startDate: form.startDate, endDate: form.endDate };
+	}
+
+	const duration =
+		form.startDate && form.endDate && form.endDate >= form.startDate
+			? Math.max(0, diffDays(form.startDate, form.endDate))
+			: 2;
+
+	return {
+		startDate: requiredStart,
+		endDate: addDays(requiredStart, duration)
+	};
+}
+
 export function isTaskOverdue(task: Task, todayIso: string = toIsoDate(new Date())): boolean {
 	return task.progress < 100 && task.endDate < todayIso;
 }
 
 export function hasDependencyViolation(task: Task, taskById: TaskLookup): boolean {
-	if (!task.predecessorTaskId) {
-		return false;
+	for (const predId of task.predecessorTaskIds) {
+		const predecessor = lookupTask(taskById, predId);
+		if (!predecessor || task.startDate <= predecessor.endDate) {
+			return true;
+		}
 	}
-	const predecessor = isTaskLookupMap(taskById)
-		? taskById.get(task.predecessorTaskId)
-		: taskById[task.predecessorTaskId];
-	if (!predecessor) {
-		return true;
-	}
-	return task.startDate < predecessor.endDate;
+	return false;
 }

@@ -6,12 +6,14 @@ const adminUsersRepo = vi.hoisted(() => {
 		{
 			id: 'user-1',
 			name: '伊藤',
+			isArchived: false,
 			taskCount: 2,
 			updatedAt: '2026-03-01T00:00:00.000Z'
 		},
 		{
 			id: 'user-2',
 			name: '佐藤',
+			isArchived: false,
 			taskCount: 0,
 			updatedAt: '2026-03-01T00:00:00.000Z'
 		}
@@ -24,22 +26,39 @@ const adminUsersRepo = vi.hoisted(() => {
 			const created = {
 				id: `user-${users.length + 1}`,
 				name,
+				isArchived: false,
 				taskCount: 0,
 				updatedAt: '2026-03-02T00:00:00.000Z'
 			};
 			users = [...users, created];
-			return { id: created.id, name: created.name, updatedAt: created.updatedAt };
+			return {
+				id: created.id,
+				name: created.name,
+				isArchived: created.isArchived,
+				updatedAt: created.updatedAt
+			};
 		}),
-		updateUser: vi.fn(async (id: string, input: { name: string; updatedAt: string }) => {
-			users = users.map((user) =>
-				user.id === id ? { ...user, name: input.name, updatedAt: input.updatedAt } : user
-			);
-			const user = users.find((entry) => entry.id === id)!;
-			return { id: user.id, name: user.name, updatedAt: user.updatedAt };
-		}),
-		removeUser: vi.fn(async (id: string) => {
-			users = users.filter((user) => user.id !== id);
-		})
+		updateUser: vi.fn(
+			async (id: string, input: { name?: string; isArchived?: boolean; updatedAt: string }) => {
+				users = users.map((user) =>
+					user.id === id
+						? {
+								...user,
+								name: input.name ?? user.name,
+								isArchived: input.isArchived ?? user.isArchived,
+								updatedAt: input.updatedAt
+							}
+						: user
+				);
+				const user = users.find((entry) => entry.id === id)!;
+				return {
+					id: user.id,
+					name: user.name,
+					isArchived: user.isArchived,
+					updatedAt: user.updatedAt
+				};
+			}
+		)
 	};
 
 	return {
@@ -166,7 +185,7 @@ describe('UsersAdminView.svelte', () => {
 		});
 	});
 
-	it('should delete removable users and keep locked delete buttons disabled', async () => {
+	it('should archive and restore users even when tasks exist', async () => {
 		render(UsersAdminView, {
 			props: {
 				showBackLink: true
@@ -174,29 +193,43 @@ describe('UsersAdminView.svelte', () => {
 		});
 
 		await vi.waitFor(() => {
-			expect(document.body.textContent).toContain('佐藤');
+			expect(document.body.textContent).toContain('伊藤');
 		});
 		expect(document.body.textContent).toContain('ガントへ戻る');
 
-		const lockedDelete = findUserRow('伊藤')?.querySelector('button[title*="担当タスク"]');
-		const removableDelete = findUserRow('佐藤')?.querySelector('button[title="ユーザーを削除"]');
-
-		if (
-			!(lockedDelete instanceof HTMLButtonElement) ||
-			!(removableDelete instanceof HTMLButtonElement)
-		) {
-			throw new Error('expected delete buttons');
+		const archiveItoButton = findUserRow('伊藤')?.querySelector(
+			'button[title="ユーザーをアーカイブ"]'
+		);
+		if (!(archiveItoButton instanceof HTMLButtonElement)) {
+			throw new Error('expected archive button for 伊藤');
 		}
-
-		expect(lockedDelete.disabled).toBe(true);
-		removableDelete.click();
+		expect(archiveItoButton.disabled).toBe(false);
+		archiveItoButton.click();
 
 		await vi.waitFor(() => {
-			expect(document.body.textContent).toContain('ユーザーを削除しました。');
+			expect(document.body.textContent).toContain('ユーザーをアーカイブしました。');
+			expect(findUserRow('伊藤')?.textContent).toContain('アーカイブ済み');
 		});
-		expect(adminUsersRepo.tasksRepo.removeUser).toHaveBeenCalledWith('user-2');
-		expect(findUserRow('佐藤')).toBeUndefined();
+		expect(adminUsersRepo.tasksRepo.updateUser).toHaveBeenCalledWith('user-1', {
+			isArchived: true,
+			updatedAt: '2026-03-01T00:00:00.000Z'
+		});
 		expect(window.confirm).toHaveBeenCalled();
+
+		const restoreItoButton = findUserRow('伊藤')?.querySelector('button[title="アーカイブを解除"]');
+		if (!(restoreItoButton instanceof HTMLButtonElement)) {
+			throw new Error('expected restore button');
+		}
+		restoreItoButton.click();
+
+		await vi.waitFor(() => {
+			expect(document.body.textContent).toContain('ユーザーのアーカイブを解除しました。');
+			expect(findUserRow('伊藤')?.textContent).not.toContain('アーカイブ済み');
+		});
+		expect(adminUsersRepo.tasksRepo.updateUser).toHaveBeenCalledWith('user-1', {
+			isArchived: false,
+			updatedAt: '2026-03-01T00:00:00.000Z'
+		});
 	});
 
 	it('should handle polling, loading failure, and empty list states', async () => {
@@ -362,7 +395,7 @@ describe('UsersAdminView.svelte', () => {
 		});
 	});
 
-	it('should keep users when delete is cancelled and surface remove failures', async () => {
+	it('should keep user active when archive is cancelled and surface archive failures', async () => {
 		vi.mocked(window.confirm).mockReturnValueOnce(false);
 		render(UsersAdminView, {
 			props: {
@@ -374,18 +407,19 @@ describe('UsersAdminView.svelte', () => {
 			expect(findUserRow('佐藤')).toBeTruthy();
 		});
 
-		const removableDelete = findUserRow('佐藤')?.querySelector('button[title="ユーザーを削除"]');
-		if (!(removableDelete instanceof HTMLButtonElement)) {
-			throw new Error('expected removable delete button');
+		const archiveButton = findUserRow('佐藤')?.querySelector(
+			'button[title="ユーザーをアーカイブ"]'
+		);
+		if (!(archiveButton instanceof HTMLButtonElement)) {
+			throw new Error('expected archive button');
 		}
-		removableDelete.click();
-		expect(adminUsersRepo.tasksRepo.removeUser).not.toHaveBeenCalled();
-		expect(findUserRow('佐藤')).toBeTruthy();
+		archiveButton.click();
+		expect(adminUsersRepo.tasksRepo.updateUser).not.toHaveBeenCalled();
 
-		adminUsersRepo.tasksRepo.removeUser.mockRejectedValueOnce(new Error('remove failed'));
-		removableDelete.click();
+		adminUsersRepo.tasksRepo.updateUser.mockRejectedValueOnce(new Error('archive failed'));
+		archiveButton.click();
 		await vi.waitFor(() => {
-			expect(document.body.textContent).toContain('remove failed');
+			expect(document.body.textContent).toContain('archive failed');
 		});
 	});
 });

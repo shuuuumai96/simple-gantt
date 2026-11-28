@@ -14,14 +14,15 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-03-03',
 		progress: 20,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
 
-function createStateHarness() {
+function createStateHarness(initialTasks: Task[] = []) {
 	let selectedTask: Task | null = taskFixture({
 		id: 'task selected',
 		projectId: 'project selected'
@@ -29,21 +30,29 @@ function createStateHarness() {
 	let taskForm: TaskFormInput = {
 		title: '',
 		note: '',
-		startDate: '',
-		endDate: '',
+		startDate: '2026-03-01',
+		endDate: '2026-03-03',
 		progress: 0,
 		assigneeIds: [],
-		predecessorTaskId: ''
+		predecessorTaskIds: []
 	};
 	let taskDatePreviews: Record<string, TaskDateRange> = {};
+	const taskById = new Map(initialTasks.map((task) => [task.id, task]));
 
 	const store = {
 		create: vi.fn(),
+		importTasks: vi.fn(),
 		load: vi.fn(),
 		remove: vi.fn(),
 		reorder: vi.fn(),
 		update: vi.fn()
 	};
+
+	const setSelectedTaskId = vi.fn();
+	const setModalMode = vi.fn();
+	const setEditingTaskId = vi.fn();
+	const setFormError = vi.fn();
+	const setIsModalOpen = vi.fn();
 
 	const handlers = createGanttPageHandlers({
 		state: {
@@ -51,14 +60,14 @@ function createStateHarness() {
 				editingTaskId: null,
 				lastUndoAction: null,
 				modalMode: 'create',
-				orderedTasks: [],
+				orderedTasks: initialTasks,
 				pendingImportRows: null,
 				pendingMissingAssigneeNames: [],
 				projectMembers: [] as User[],
 				selectedProjectId: 'project-1',
 				selectedProjectName: 'project-1',
 				selectedTask,
-				taskById: new Map<string, Task>(),
+				taskById,
 				taskDatePreviews,
 				taskForm,
 				users: [] as User[]
@@ -67,17 +76,17 @@ function createStateHarness() {
 			closeModal: vi.fn(),
 			setActionError: vi.fn(),
 			setActionSuccess: vi.fn(),
-			setEditingTaskId: vi.fn(),
-			setFormError: vi.fn(),
+			setEditingTaskId,
+			setFormError,
 			setIsExporting: vi.fn(),
 			setIsImporting: vi.fn(),
-			setIsModalOpen: vi.fn(),
+			setIsModalOpen,
 			setIsSubmitting: vi.fn(),
 			setIsUndoing: vi.fn(),
-			setModalMode: vi.fn(),
+			setModalMode,
 			setPendingImportState: vi.fn(),
 			setSelectedProjectId: vi.fn(),
-			setSelectedTaskId: vi.fn(),
+			setSelectedTaskId,
 			setTaskDatePreviews: (previews) => {
 				taskDatePreviews = previews;
 			},
@@ -99,7 +108,7 @@ function createStateHarness() {
 				endDate: '',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: ''
+				predecessorTaskIds: []
 			}
 		}
 	});
@@ -110,7 +119,12 @@ function createStateHarness() {
 			selectedTask = task;
 		},
 		getTaskForm: () => taskForm,
-		getTaskDatePreviews: () => taskDatePreviews
+		getTaskDatePreviews: () => taskDatePreviews,
+		setSelectedTaskId,
+		setModalMode,
+		setEditingTaskId,
+		setFormError,
+		setIsModalOpen
 	};
 }
 
@@ -119,38 +133,53 @@ describe('pageHandlers local handlers', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('openTaskEditPage should navigate to selected task edit page on browser', () => {
+	it('openEditModal should open edit modal with selected task values', () => {
 		const harness = createStateHarness();
-		vi.stubGlobal('window', {
-			location: {
-				href: ''
-			}
+
+		harness.handlers.openEditModal();
+
+		expect(harness.setSelectedTaskId).toHaveBeenCalledWith('task selected');
+		expect(harness.setModalMode).toHaveBeenCalledWith('edit');
+		expect(harness.setEditingTaskId).toHaveBeenCalledWith('task selected');
+		expect(harness.getTaskForm()).toEqual({
+			title: '要件確認',
+			note: '',
+			startDate: '2026-03-01',
+			endDate: '2026-03-03',
+			progress: 20,
+			assigneeIds: [],
+			predecessorTaskIds: []
 		});
-
-		harness.handlers.openTaskEditPage();
-
-		const href = (window as { location: { href: string } }).location.href;
-		expect(href).toContain('/tasks/task%20selected');
-		expect(href).toContain('projectId=project%20selected');
+		expect(harness.setFormError).toHaveBeenCalledWith('');
+		expect(harness.setIsModalOpen).toHaveBeenCalledWith(true);
 	});
 
-	it('openTaskEditPage should prioritize explicit task argument', () => {
+	it('openEditModal should prioritize explicit task argument', () => {
 		const harness = createStateHarness();
-		vi.stubGlobal('window', {
-			location: {
-				href: ''
-			}
-		});
 		const explicitTask = taskFixture({
 			id: 'task explicit',
-			projectId: 'project explicit'
+			projectId: 'project explicit',
+			title: '明示タスク',
+			note: 'メモ',
+			assigneeIds: ['user-1'],
+			predecessorTaskIds: ['task-0']
 		});
 
-		harness.handlers.openTaskEditPage(explicitTask);
+		harness.handlers.openEditModal(explicitTask);
 
-		const href = (window as { location: { href: string } }).location.href;
-		expect(href).toContain('/tasks/task%20explicit');
-		expect(href).toContain('projectId=project%20explicit');
+		expect(harness.setSelectedTaskId).toHaveBeenCalledWith('task explicit');
+		expect(harness.setModalMode).toHaveBeenCalledWith('edit');
+		expect(harness.setEditingTaskId).toHaveBeenCalledWith('task explicit');
+		expect(harness.getTaskForm()).toEqual({
+			title: '明示タスク',
+			note: 'メモ',
+			startDate: '2026-03-01',
+			endDate: '2026-03-03',
+			progress: 20,
+			assigneeIds: ['user-1'],
+			predecessorTaskIds: ['task-0']
+		});
+		expect(harness.setIsModalOpen).toHaveBeenCalledWith(true);
 	});
 
 	it('toggleFormAssignee should add and remove assignee id', () => {
@@ -161,6 +190,24 @@ describe('pageHandlers local handlers', () => {
 
 		harness.handlers.toggleFormAssignee('user-1');
 		expect(harness.getTaskForm().assigneeIds).toEqual([]);
+	});
+
+	it('toggleFormPredecessor should toggle predecessor ids and auto-adjust dates to next day when needed', () => {
+		const harness = createStateHarness([
+			taskFixture({
+				id: 'task-pred',
+				startDate: '2026-03-01',
+				endDate: '2026-03-05'
+			})
+		]);
+
+		harness.handlers.toggleFormPredecessor('task-pred');
+		expect(harness.getTaskForm().predecessorTaskIds).toEqual(['task-pred']);
+		expect(harness.getTaskForm().startDate).toBe('2026-03-06');
+		expect(harness.getTaskForm().endDate).toBe('2026-03-08');
+
+		harness.handlers.toggleFormPredecessor('task-pred');
+		expect(harness.getTaskForm().predecessorTaskIds).toEqual([]);
 	});
 
 	it('setTaskDatePreview and clearTaskDatePreview should mutate preview map', () => {
@@ -178,18 +225,12 @@ describe('pageHandlers local handlers', () => {
 		expect(harness.getTaskDatePreviews()).toEqual({});
 	});
 
-	it('openTaskEditPage should no-op when selected task is missing', () => {
+	it('openEditModal should no-op when selected task is missing', () => {
 		const harness = createStateHarness();
-		vi.stubGlobal('window', {
-			location: {
-				href: 'unchanged'
-			}
-		});
 		harness.setSelectedTask(null);
 
-		harness.handlers.openTaskEditPage();
+		harness.handlers.openEditModal();
 
-		const href = (window as { location: { href: string } }).location.href;
-		expect(href).toBe('unchanged');
+		expect(harness.setIsModalOpen).not.toHaveBeenCalled();
 	});
 });

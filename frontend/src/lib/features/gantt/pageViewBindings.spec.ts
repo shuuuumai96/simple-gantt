@@ -14,9 +14,10 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-03-03',
 		progress: 20,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -25,6 +26,7 @@ function userFixture(partial: Partial<User> = {}): User {
 	return {
 		id: 'user-1',
 		name: '伊藤',
+		isArchived: false,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		...partial
 	};

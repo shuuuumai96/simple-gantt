@@ -8,9 +8,6 @@ const { prismaMock } = vi.hoisted(() => ({
 		projectMember: {
 			count: vi.fn()
 		},
-		user: {
-			count: vi.fn()
-		},
 		task: {
 			aggregate: vi.fn(),
 			create: vi.fn(),
@@ -24,6 +21,11 @@ const { prismaMock } = vi.hoisted(() => ({
 		taskAssignee: {
 			deleteMany: vi.fn(),
 			createMany: vi.fn()
+		},
+		taskDependency: {
+			deleteMany: vi.fn(),
+			createMany: vi.fn(),
+			findMany: vi.fn()
 		}
 	}
 }));
@@ -33,23 +35,27 @@ vi.mock('../../platform/prisma', () => ({
 }));
 
 import {
-	countUsersByIds,
+	bumpTaskVersions,
 	countProjectMembersByUserIds,
 	createTaskAssignees,
+	createTaskPredecessors,
 	createTaskRecord,
 	deleteTaskByIdInProject,
+	findDependentTaskIds,
 	findProjectById,
 	findTaskByIdInProject,
 	findTaskByIdOrThrow,
-	findTaskPredecessorInProject,
-	findTaskUpdatedAt,
-	listTaskIdsByProjectId,
+	listProjectTaskScheduleNodes,
+	listTaskSortOrdersByProjectId,
 	listTasksByProjectId,
 	nextTaskSortOrder,
 	replaceTaskAssignees,
+	replaceTaskPredecessors,
+	taskInclude,
+	updateTaskDates,
+	updateTaskForImport,
 	updateTaskSortOrder,
-	updateTaskWhereUpdatedAt,
-	updateTaskWithoutLock
+	updateTaskWhereVersion
 } from './repository';
 
 describe('tasks repository', () => {
@@ -73,7 +79,7 @@ describe('tasks repository', () => {
 		expect(actual).toEqual({ id: 'project-1' });
 	});
 
-	it('listTasksByProjectId should request sorted tasks with assignees', async () => {
+	it('listTasksByProjectId should request sorted tasks with assignees and predecessors', async () => {
 		const rows = [
 			{
 				id: 'task-1',
@@ -84,9 +90,10 @@ describe('tasks repository', () => {
 				endDate: '2026-02-21',
 				progress: 0,
 				sortOrder: 0,
-				predecessorTaskId: null,
+				version: 1,
 				updatedAt: new Date('2026-02-20T00:00:00.000Z'),
-				assignees: [{ userId: 'user-1' }]
+				assignees: [{ userId: 'user-1' }],
+				predecessors: []
 			}
 		];
 		prismaMock.task.findMany.mockResolvedValueOnce(rows);
@@ -97,13 +104,7 @@ describe('tasks repository', () => {
 			where: {
 				projectId: 'project-1'
 			},
-			include: {
-				assignees: {
-					select: {
-						userId: true
-					}
-				}
-			},
+			include: taskInclude,
 			orderBy: [{ sortOrder: 'asc' }, { startDate: 'asc' }, { id: 'asc' }]
 		});
 		expect(actual).toEqual(rows);
@@ -119,7 +120,7 @@ describe('tasks repository', () => {
 			endDate: '2026-02-21',
 			progress: 10,
 			sortOrder: 2,
-			predecessorTaskId: null,
+			version: 1,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
@@ -131,8 +132,7 @@ describe('tasks repository', () => {
 			startDate: '2026-02-20',
 			endDate: '2026-02-21',
 			progress: 10,
-			sortOrder: 2,
-			predecessorTaskId: null
+			sortOrder: 2
 		});
 
 		expect(prismaMock.task.create).toHaveBeenCalledWith({
@@ -144,8 +144,7 @@ describe('tasks repository', () => {
 				startDate: '2026-02-20',
 				endDate: '2026-02-21',
 				progress: 10,
-				sortOrder: 2,
-				predecessorTaskId: null
+				sortOrder: 2
 			}
 		});
 		expect(actual).toEqual({
@@ -157,7 +156,7 @@ describe('tasks repository', () => {
 			endDate: '2026-02-21',
 			progress: 10,
 			sortOrder: 2,
-			predecessorTaskId: null,
+			version: 1,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 	});
@@ -175,7 +174,51 @@ describe('tasks repository', () => {
 		});
 	});
 
-	it('findTaskByIdInProject should fetch task with assignees', async () => {
+	it('createTaskPredecessors and replaceTaskPredecessors should manage TaskDependency rows', async () => {
+		await createTaskPredecessors('task-2', []);
+		expect(prismaMock.taskDependency.createMany).not.toHaveBeenCalled();
+
+		await replaceTaskPredecessors('task-2', ['task-0', 'task-1']);
+		expect(prismaMock.taskDependency.deleteMany).toHaveBeenCalledWith({
+			where: {
+				taskId: 'task-2'
+			}
+		});
+		expect(prismaMock.taskDependency.createMany).toHaveBeenCalledWith({
+			data: [
+				{ taskId: 'task-2', predecessorTaskId: 'task-0' },
+				{ taskId: 'task-2', predecessorTaskId: 'task-1' }
+			]
+		});
+	});
+
+	it('listProjectTaskScheduleNodes should query schedule fields and predecessors', async () => {
+		prismaMock.task.findMany.mockResolvedValueOnce([]);
+
+		await listProjectTaskScheduleNodes('project-1');
+
+		expect(prismaMock.task.findMany).toHaveBeenCalledWith({
+			where: {
+				projectId: 'project-1'
+			},
+			select: {
+				id: true,
+				startDate: true,
+				endDate: true,
+				predecessors: {
+					select: {
+						predecessorTaskId: true
+					},
+					orderBy: {
+						predecessorTaskId: 'asc'
+					}
+				}
+			},
+			orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }]
+		});
+	});
+
+	it('findTaskByIdInProject should fetch task with taskInclude', async () => {
 		prismaMock.task.findFirst.mockResolvedValueOnce({ id: 'task-1' });
 
 		await findTaskByIdInProject('project-1', 'task-1');
@@ -185,17 +228,11 @@ describe('tasks repository', () => {
 				id: 'task-1',
 				projectId: 'project-1'
 			},
-			include: {
-				assignees: {
-					select: {
-						userId: true
-					}
-				}
-			}
+			include: taskInclude
 		});
 	});
 
-	it('findTaskByIdOrThrow should fetch task by id', async () => {
+	it('findTaskByIdOrThrow should fetch task by id with taskInclude', async () => {
 		prismaMock.task.findUniqueOrThrow.mockResolvedValueOnce({ id: 'task-1' });
 
 		await findTaskByIdOrThrow('task-1');
@@ -204,49 +241,11 @@ describe('tasks repository', () => {
 			where: {
 				id: 'task-1'
 			},
-			include: {
-				assignees: {
-					select: {
-						userId: true
-					}
-				}
-			}
+			include: taskInclude
 		});
 	});
 
-	it('findTaskPredecessorInProject should return predecessor fields only', async () => {
-		prismaMock.task.findFirst.mockResolvedValueOnce({ id: 'task-2', predecessorTaskId: 'task-1' });
-
-		await findTaskPredecessorInProject('project-1', 'task-2');
-
-		expect(prismaMock.task.findFirst).toHaveBeenCalledWith({
-			where: {
-				id: 'task-2',
-				projectId: 'project-1'
-			},
-			select: {
-				id: true,
-				predecessorTaskId: true
-			}
-		});
-	});
-
-	it('countUsersByIds should return count and skip empty list', async () => {
-		prismaMock.user.count.mockResolvedValueOnce(2);
-
-		await expect(countUsersByIds(['user-1', 'user-2'])).resolves.toBe(2);
-		expect(prismaMock.user.count).toHaveBeenCalledWith({
-			where: {
-				id: {
-					in: ['user-1', 'user-2']
-				}
-			}
-		});
-
-		await expect(countUsersByIds([])).resolves.toBe(0);
-	});
-
-	it('countProjectMembersByUserIds should return count and skip empty list', async () => {
+	it('countProjectMembersByUserIds should count only non-archived project members', async () => {
 		prismaMock.projectMember.count.mockResolvedValueOnce(1);
 
 		await expect(countProjectMembersByUserIds('project-1', ['user-1'])).resolves.toBe(1);
@@ -255,6 +254,9 @@ describe('tasks repository', () => {
 				projectId: 'project-1',
 				userId: {
 					in: ['user-1']
+				},
+				user: {
+					isArchived: false
 				}
 			}
 		});
@@ -278,13 +280,13 @@ describe('tasks repository', () => {
 		expect(actual).toBe(6);
 	});
 
-	it('updateTaskWhereUpdatedAt should update with optimistic lock', async () => {
+	it('updateTaskWhereVersion should update atomically and increment version', async () => {
 		prismaMock.task.updateMany.mockResolvedValueOnce({ count: 1 });
 
-		const actual = await updateTaskWhereUpdatedAt({
+		const actual = await updateTaskWhereVersion({
 			projectId: 'project-1',
 			taskId: 'task-1',
-			expectedUpdatedAt: new Date('2026-02-20T00:00:00.000Z'),
+			expectedVersion: 3,
 			data: { title: '更新' }
 		});
 
@@ -292,45 +294,90 @@ describe('tasks repository', () => {
 			where: {
 				id: 'task-1',
 				projectId: 'project-1',
-				updatedAt: new Date('2026-02-20T00:00:00.000Z')
+				version: 3
 			},
 			data: {
-				title: '更新'
+				title: '更新',
+				version: {
+					increment: 1
+				}
 			}
 		});
 		expect(actual).toBe(1);
 	});
 
-	it('updateTaskWithoutLock should update without updatedAt condition', async () => {
-		prismaMock.task.updateMany.mockResolvedValueOnce({ count: 1 });
+	it('updateTaskForImport should update scalar fields and increment version', async () => {
+		prismaMock.task.update.mockResolvedValueOnce({ id: 'task-1' });
 
-		const actual = await updateTaskWithoutLock({
-			projectId: 'project-1',
+		await updateTaskForImport({
 			taskId: 'task-1',
-			data: { title: '更新' }
+			title: '取込更新',
+			note: 'メモ',
+			startDate: '2026-03-01',
+			endDate: '2026-03-03',
+			progress: 50
 		});
 
+		expect(prismaMock.task.update).toHaveBeenCalledWith({
+			where: {
+				id: 'task-1'
+			},
+			data: {
+				title: '取込更新',
+				note: 'メモ',
+				startDate: '2026-03-01',
+				endDate: '2026-03-03',
+				progress: 50,
+				version: {
+					increment: 1
+				}
+			}
+		});
+	});
+
+	it('updateTaskDates should update startDate, endDate, and increment version', async () => {
+		prismaMock.task.update.mockResolvedValueOnce({ id: 'task-2' });
+
+		await updateTaskDates('task-2', { startDate: '2026-03-05', endDate: '2026-03-07' });
+
+		expect(prismaMock.task.update).toHaveBeenCalledWith({
+			where: {
+				id: 'task-2'
+			},
+			data: {
+				startDate: '2026-03-05',
+				endDate: '2026-03-07',
+				version: {
+					increment: 1
+				}
+			}
+		});
+	});
+
+	it('findDependentTaskIds and bumpTaskVersions should locate and increment version for dependent tasks', async () => {
+		prismaMock.taskDependency.findMany.mockResolvedValueOnce([
+			{ taskId: 'task-2' },
+			{ taskId: 'task-3' }
+		]);
+
+		await expect(findDependentTaskIds('task-1')).resolves.toEqual(['task-2', 'task-3']);
+
+		await bumpTaskVersions([]);
+		expect(prismaMock.task.updateMany).not.toHaveBeenCalled();
+
+		await bumpTaskVersions(['task-2', 'task-3']);
 		expect(prismaMock.task.updateMany).toHaveBeenCalledWith({
 			where: {
-				id: 'task-1',
-				projectId: 'project-1'
+				id: {
+					in: ['task-2', 'task-3']
+				}
 			},
 			data: {
-				title: '更新'
+				version: {
+					increment: 1
+				}
 			}
 		});
-		expect(actual).toBe(1);
-	});
-
-	it('findTaskUpdatedAt should return timestamp or null', async () => {
-		prismaMock.task.findFirst
-			.mockResolvedValueOnce({ updatedAt: new Date('2026-02-20T00:00:00.000Z') })
-			.mockResolvedValueOnce(null);
-
-		await expect(findTaskUpdatedAt('project-1', 'task-1')).resolves.toEqual(
-			new Date('2026-02-20T00:00:00.000Z')
-		);
-		await expect(findTaskUpdatedAt('project-1', 'task-2')).resolves.toBeNull();
 	});
 
 	it('replaceTaskAssignees should replace assignment set', async () => {
@@ -360,20 +407,27 @@ describe('tasks repository', () => {
 		expect(actual).toBe(1);
 	});
 
-	it('listTaskIdsByProjectId should map task ids', async () => {
-		prismaMock.task.findMany.mockResolvedValueOnce([{ id: 'task-1' }, { id: 'task-2' }]);
+	it('listTaskSortOrdersByProjectId should map task id and sortOrder', async () => {
+		prismaMock.task.findMany.mockResolvedValueOnce([
+			{ id: 'task-1', sortOrder: 0 },
+			{ id: 'task-2', sortOrder: 1 }
+		]);
 
-		const actual = await listTaskIdsByProjectId('project-1');
+		const actual = await listTaskSortOrdersByProjectId('project-1');
 
 		expect(prismaMock.task.findMany).toHaveBeenCalledWith({
 			where: {
 				projectId: 'project-1'
 			},
 			select: {
-				id: true
+				id: true,
+				sortOrder: true
 			}
 		});
-		expect(actual).toEqual(['task-1', 'task-2']);
+		expect(actual).toEqual([
+			{ id: 'task-1', sortOrder: 0 },
+			{ id: 'task-2', sortOrder: 1 }
+		]);
 	});
 
 	it('updateTaskSortOrder should update task sort order', async () => {

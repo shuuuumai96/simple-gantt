@@ -31,8 +31,7 @@ vi.mock('../../platform/prisma', () => ({
 }));
 
 import {
-	countTaskAssignmentsForUsersInProject,
-	countUsersByIds,
+	countActiveUsersByIds,
 	createProjectRecord,
 	deleteProjectById,
 	findProjectById,
@@ -191,11 +190,12 @@ describe('projects repository additional coverage', () => {
 		await expect(listProjectMemberUserIds('project-1')).resolves.toEqual(['user-1', 'user-2']);
 	});
 
-	it('listProjectMembers should request members through project memberships', async () => {
+	it('listProjectMembers should request active members through project memberships', async () => {
 		prismaMock.user.findMany.mockResolvedValueOnce([
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-03-01T00:00:00.000Z')
 			}
 		]);
@@ -204,6 +204,7 @@ describe('projects repository additional coverage', () => {
 
 		expect(prismaMock.user.findMany).toHaveBeenCalledWith({
 			where: {
+				isArchived: false,
 				projectMemberships: {
 					some: {
 						projectId: 'project-1'
@@ -214,23 +215,25 @@ describe('projects repository additional coverage', () => {
 			select: {
 				id: true,
 				name: true,
+				isArchived: true,
 				updatedAt: true
 			}
 		});
 	});
 
-	it('countUsersByIds should skip empty lists and count existing users', async () => {
+	it('countActiveUsersByIds should skip empty lists and count non-archived users', async () => {
 		prismaMock.user.count.mockResolvedValueOnce(2);
 
-		await expect(countUsersByIds([])).resolves.toBe(0);
-		await expect(countUsersByIds(['user-1', 'user-2'])).resolves.toBe(2);
-	});
-
-	it('countTaskAssignmentsForUsersInProject should skip empty lists and count assignments', async () => {
-		prismaMock.taskAssignee.count.mockResolvedValueOnce(1);
-
-		await expect(countTaskAssignmentsForUsersInProject('project-1', [])).resolves.toBe(0);
-		await expect(countTaskAssignmentsForUsersInProject('project-1', ['user-1'])).resolves.toBe(1);
+		await expect(countActiveUsersByIds([])).resolves.toBe(0);
+		await expect(countActiveUsersByIds(['user-1', 'user-2'])).resolves.toBe(2);
+		expect(prismaMock.user.count).toHaveBeenCalledWith({
+			where: {
+				id: {
+					in: ['user-1', 'user-2']
+				},
+				isArchived: false
+			}
+		});
 	});
 
 	it('replaceProjectMembers should delete memberships and skip inserts when list is empty', async () => {

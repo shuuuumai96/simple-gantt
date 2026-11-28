@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+	txMock,
+	prismaMock,
 	listUsersMock,
 	listUsersWithTaskCountMock,
 	createUserRecordMock,
@@ -8,18 +10,27 @@ const {
 	updateUserWhereUpdatedAtMock,
 	updateUserByIdMock,
 	findUserUpdatedAtByIdMock,
-	findUserAssigneeCountByIdMock,
-	deleteUserByIdMock
-} = vi.hoisted(() => ({
-	listUsersMock: vi.fn(),
-	listUsersWithTaskCountMock: vi.fn(),
-	createUserRecordMock: vi.fn(),
-	findUserByIdMock: vi.fn(),
-	updateUserWhereUpdatedAtMock: vi.fn(),
-	updateUserByIdMock: vi.fn(),
-	findUserUpdatedAtByIdMock: vi.fn(),
-	findUserAssigneeCountByIdMock: vi.fn(),
-	deleteUserByIdMock: vi.fn()
+	deleteProjectMembershipsByUserIdMock
+} = vi.hoisted(() => {
+	const txMock = { tx: true };
+	return {
+		txMock,
+		prismaMock: {
+			$transaction: vi.fn()
+		},
+		listUsersMock: vi.fn(),
+		listUsersWithTaskCountMock: vi.fn(),
+		createUserRecordMock: vi.fn(),
+		findUserByIdMock: vi.fn(),
+		updateUserWhereUpdatedAtMock: vi.fn(),
+		updateUserByIdMock: vi.fn(),
+		findUserUpdatedAtByIdMock: vi.fn(),
+		deleteProjectMembershipsByUserIdMock: vi.fn()
+	};
+});
+
+vi.mock('../../platform/prisma', () => ({
+	prisma: prismaMock
 }));
 
 vi.mock('./repository', () => ({
@@ -30,27 +41,34 @@ vi.mock('./repository', () => ({
 	updateUserWhereUpdatedAt: updateUserWhereUpdatedAtMock,
 	updateUserById: updateUserByIdMock,
 	findUserUpdatedAtById: findUserUpdatedAtByIdMock,
-	findUserAssigneeCountById: findUserAssigneeCountByIdMock,
-	deleteUserById: deleteUserByIdMock
+	deleteProjectMembershipsByUserId: deleteProjectMembershipsByUserIdMock
 }));
 
 import {
 	createUserUseCase,
-	deleteUserUseCase,
 	listUserSummariesUseCase,
 	listUsersUseCase,
 	updateUserUseCase,
-	UserModelValidationError,
 	UserOptimisticLockError
 } from './usecases';
 
 describe('users usecases', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		prismaMock.$transaction.mockImplementation(async (callback: (tx: unknown) => unknown) =>
+			callback(txMock)
+		);
 	});
 
 	it('listUsersUseCase should return users', async () => {
-		const rows = [{ id: 'user-1', name: '伊藤', updatedAt: new Date('2026-02-19T00:00:00.000Z') }];
+		const rows = [
+			{
+				id: 'user-1',
+				name: '伊藤',
+				isArchived: false,
+				updatedAt: new Date('2026-02-19T00:00:00.000Z')
+			}
+		];
 		listUsersMock.mockResolvedValueOnce(rows);
 
 		await expect(listUsersUseCase()).resolves.toEqual(rows);
@@ -62,6 +80,7 @@ describe('users usecases', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z'),
 				taskCount: 2
 			}
@@ -77,6 +96,7 @@ describe('users usecases', () => {
 		createUserRecordMock.mockResolvedValueOnce({
 			id: 'user-uuid-1',
 			name: '田中',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 
@@ -89,6 +109,7 @@ describe('users usecases', () => {
 		expect(actual).toEqual({
 			id: 'user-uuid-1',
 			name: '田中',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 		randomUUIDMock.mockRestore();
@@ -110,6 +131,7 @@ describe('users usecases', () => {
 		const existing = {
 			id: 'user-1',
 			name: '田中',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		};
 		findUserByIdMock.mockResolvedValueOnce(existing);
@@ -128,6 +150,7 @@ describe('users usecases', () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
+			isArchived: false,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
@@ -144,6 +167,7 @@ describe('users usecases', () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 		updateUserWhereUpdatedAtMock.mockResolvedValueOnce(0);
@@ -158,52 +182,61 @@ describe('users usecases', () => {
 		expect(updateUserByIdMock).not.toHaveBeenCalled();
 	});
 
-	it('updateUserUseCase should fallback-update when updatedAt is unchanged', async () => {
+	it('updateUserUseCase should remove project memberships when archiving a user', async () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
+			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
-		updateUserWhereUpdatedAtMock.mockResolvedValueOnce(0);
-		findUserUpdatedAtByIdMock.mockResolvedValueOnce(new Date('2026-02-19T00:00:00.000Z'));
+		updateUserWhereUpdatedAtMock.mockResolvedValueOnce(1);
 		updateUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
-			name: '更新',
+			name: '伊藤',
+			isArchived: true,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
 		const actual = await updateUserUseCase('user-1', {
-			name: '更新',
+			isArchived: true,
 			updatedAt: '2026-02-19T00:00:00.000Z'
 		});
 
-		expect(updateUserByIdMock).toHaveBeenCalledWith('user-1', '更新');
+		expect(deleteProjectMembershipsByUserIdMock).toHaveBeenCalledWith('user-1', txMock);
+		expect(updateUserByIdMock).toHaveBeenCalledWith(
+			'user-1',
+			{ name: '伊藤', isArchived: true },
+			txMock
+		);
 		expect(actual).toEqual({
 			id: 'user-1',
-			name: '更新',
+			name: '伊藤',
+			isArchived: true,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 	});
 
-	it('deleteUserUseCase should return false when user does not exist', async () => {
-		findUserAssigneeCountByIdMock.mockResolvedValueOnce(null);
+	it('updateUserUseCase should allow restoring an archived user without deleting memberships', async () => {
+		findUserByIdMock.mockResolvedValueOnce({
+			id: 'user-1',
+			name: '伊藤',
+			isArchived: true,
+			updatedAt: new Date('2026-02-19T00:00:00.000Z')
+		});
+		updateUserWhereUpdatedAtMock.mockResolvedValueOnce(1);
+		updateUserByIdMock.mockResolvedValueOnce({
+			id: 'user-1',
+			name: '伊藤',
+			isArchived: false,
+			updatedAt: new Date('2026-02-20T00:00:00.000Z')
+		});
 
-		await expect(deleteUserUseCase('user-missing')).resolves.toBe(false);
-		expect(deleteUserByIdMock).not.toHaveBeenCalled();
-	});
+		const actual = await updateUserUseCase('user-1', {
+			isArchived: false,
+			updatedAt: '2026-02-19T00:00:00.000Z'
+		});
 
-	it('deleteUserUseCase should reject when assigned tasks exist', async () => {
-		findUserAssigneeCountByIdMock.mockResolvedValueOnce(1);
-
-		await expect(deleteUserUseCase('user-1')).rejects.toBeInstanceOf(UserModelValidationError);
-		expect(deleteUserByIdMock).not.toHaveBeenCalled();
-	});
-
-	it('deleteUserUseCase should delete user when assignment does not exist', async () => {
-		findUserAssigneeCountByIdMock.mockResolvedValueOnce(0);
-		deleteUserByIdMock.mockResolvedValueOnce(undefined);
-
-		await expect(deleteUserUseCase('user-1')).resolves.toBe(true);
-		expect(deleteUserByIdMock).toHaveBeenCalledWith('user-1');
+		expect(deleteProjectMembershipsByUserIdMock).not.toHaveBeenCalled();
+		expect(actual?.isArchived).toBe(false);
 	});
 });

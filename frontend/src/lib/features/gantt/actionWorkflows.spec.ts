@@ -34,6 +34,7 @@ function userFixture(partial: Partial<User> = {}): User {
 	return {
 		id: 'user-1',
 		name: '伊藤',
+		isArchived: false,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		...partial
 	};
@@ -49,9 +50,10 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-02-21',
 		progress: 10,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -156,7 +158,7 @@ describe('actionWorkflows', () => {
 				endDate: '2026-02-21',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: ''
+				predecessorTaskIds: []
 			},
 			editingTaskId: null,
 			sourceTask: null
@@ -185,7 +187,7 @@ describe('actionWorkflows', () => {
 				endDate: '2026-02-21',
 				progress: 20,
 				assigneeIds: ['user-1'],
-				predecessorTaskId: ''
+				predecessorTaskIds: []
 			},
 			editingTaskId: null,
 			sourceTask: null
@@ -216,7 +218,7 @@ describe('actionWorkflows', () => {
 					endDate: '2026-02-21',
 					progress: 10,
 					assigneeIds: [],
-					predecessorTaskId: ''
+					predecessorTaskIds: []
 				},
 				editingTaskId: null,
 				sourceTask: null
@@ -238,7 +240,7 @@ describe('actionWorkflows', () => {
 					endDate: '2026-02-21',
 					progress: 10,
 					assigneeIds: [],
-					predecessorTaskId: ''
+					predecessorTaskIds: []
 				},
 				editingTaskId: null,
 				sourceTask: null
@@ -326,6 +328,7 @@ describe('actionWorkflows', () => {
 				startDate: '2026-02-22',
 				endDate: '2026-02-23',
 				sourceTask: taskFixture({
+					version: 3,
 					updatedAt: '2026-02-20T00:00:00.000Z'
 				})
 			})
@@ -342,7 +345,7 @@ describe('actionWorkflows', () => {
 		expect(store.update).toHaveBeenCalledWith('project-1', 'task-1', {
 			startDate: '2026-02-22',
 			endDate: '2026-02-23',
-			updatedAt: '2026-02-20T00:00:00.000Z'
+			version: 3
 		});
 	});
 
@@ -474,7 +477,7 @@ describe('actionWorkflows', () => {
 					endDate: '2026-02-21',
 					progress: '40',
 					assignees: '未登録ユーザー',
-					predecessorTaskId: '',
+					predecessorTaskIds: '',
 					note: ''
 				}
 			],
@@ -504,8 +507,8 @@ describe('actionWorkflows', () => {
 			return;
 		}
 		expect(result.projectId).toBe('project-1');
-		expect(result.drafts).toHaveLength(1);
-		expect(result.drafts[0]?.createInput.assigneeIds).toEqual(['user-1']);
+		expect(result.items).toHaveLength(1);
+		expect(result.items[0]?.assigneeIds).toEqual(['user-1']);
 	});
 
 	it('runPrepareTaskImportWorkflow should surface missing project and parse failures', async () => {
@@ -572,7 +575,7 @@ describe('actionWorkflows', () => {
 		expect(result).toEqual({ kind: 'noop' });
 	});
 
-	it('runResolveMissingAssigneesWorkflow should create users, update members, and return drafts', async () => {
+	it('runResolveMissingAssigneesWorkflow should create users, update members, and return items', async () => {
 		const rows = parseTaskImportCsv(
 			[
 				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
@@ -606,7 +609,7 @@ describe('actionWorkflows', () => {
 			return;
 		}
 		expect(result.createdUsersCount).toBe(1);
-		expect(result.drafts).toHaveLength(2);
+		expect(result.items).toHaveLength(2);
 		expect(setProjectMembers).toHaveBeenCalledWith('project-1', ['user-1', 'user-2']);
 		expect(reloadProject).toHaveBeenCalledWith('project-1');
 	});
@@ -718,26 +721,27 @@ describe('actionWorkflows', () => {
 
 	it('runTaskImportWorkflow should include created user count in success message', async () => {
 		const store = {
-			create: vi.fn().mockResolvedValueOnce(taskFixture({ id: 'task-10' })),
-			update: vi.fn()
+			importTasks: vi.fn().mockResolvedValueOnce({
+				importedCount: 1,
+				createdCount: 1,
+				updatedCount: 0,
+				tasks: [taskFixture({ id: 'task-10' })]
+			})
 		};
 
 		const result = await runTaskImportWorkflow({
 			store,
 			projectId: 'project-1',
-			drafts: [
+			items: [
 				{
-					sourceTaskId: null,
-					predecessorSourceTaskId: null,
-					createInput: {
-						title: '要件確認',
-						note: '',
-						startDate: '2026-02-20',
-						endDate: '2026-02-21',
-						progress: 40,
-						assigneeIds: [],
-						predecessorTaskId: null
-					}
+					taskId: null,
+					title: '要件確認',
+					note: '',
+					startDate: '2026-02-20',
+					endDate: '2026-02-21',
+					progress: 40,
+					assigneeIds: [],
+					predecessorTaskIds: []
 				}
 			],
 			createdUsersCount: 2
@@ -753,26 +757,27 @@ describe('actionWorkflows', () => {
 
 	it('runTaskImportWorkflow should return plain success and error results', async () => {
 		const successStore = {
-			create: vi.fn().mockResolvedValue(taskFixture({ id: 'task-11' })),
-			update: vi.fn()
+			importTasks: vi.fn().mockResolvedValue({
+				importedCount: 1,
+				createdCount: 1,
+				updatedCount: 0,
+				tasks: [taskFixture({ id: 'task-11' })]
+			})
 		};
 		await expect(
 			runTaskImportWorkflow({
 				store: successStore,
 				projectId: 'project-1',
-				drafts: [
+				items: [
 					{
-						sourceTaskId: null,
-						predecessorSourceTaskId: null,
-						createInput: {
-							title: '要件確認',
-							note: '',
-							startDate: '2026-02-20',
-							endDate: '2026-02-21',
-							progress: 40,
-							assigneeIds: [],
-							predecessorTaskId: null
-						}
+						taskId: null,
+						title: '要件確認',
+						note: '',
+						startDate: '2026-02-20',
+						endDate: '2026-02-21',
+						progress: 40,
+						assigneeIds: [],
+						predecessorTaskIds: []
 					}
 				]
 			})
@@ -784,26 +789,22 @@ describe('actionWorkflows', () => {
 		});
 
 		const errorStore = {
-			create: vi.fn().mockRejectedValue(new Error('import fail')),
-			update: vi.fn()
+			importTasks: vi.fn().mockRejectedValue(new Error('import fail'))
 		};
 		await expect(
 			runTaskImportWorkflow({
 				store: errorStore,
 				projectId: 'project-1',
-				drafts: [
+				items: [
 					{
-						sourceTaskId: null,
-						predecessorSourceTaskId: null,
-						createInput: {
-							title: '要件確認',
-							note: '',
-							startDate: '2026-02-20',
-							endDate: '2026-02-21',
-							progress: 40,
-							assigneeIds: [],
-							predecessorTaskId: null
-						}
+						taskId: null,
+						title: '要件確認',
+						note: '',
+						startDate: '2026-02-20',
+						endDate: '2026-02-21',
+						progress: 40,
+						assigneeIds: [],
+						predecessorTaskIds: []
 					}
 				]
 			})

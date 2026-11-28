@@ -5,7 +5,6 @@ const {
 	listUserSummariesUseCaseMock,
 	createUserUseCaseMock,
 	updateUserUseCaseMock,
-	deleteUserUseCaseMock,
 	UserModelValidationErrorMock,
 	UserOptimisticLockErrorMock
 } = vi.hoisted(() => {
@@ -17,7 +16,6 @@ const {
 		listUserSummariesUseCaseMock: vi.fn(),
 		createUserUseCaseMock: vi.fn(),
 		updateUserUseCaseMock: vi.fn(),
-		deleteUserUseCaseMock: vi.fn(),
 		UserModelValidationErrorMock,
 		UserOptimisticLockErrorMock
 	};
@@ -28,7 +26,6 @@ vi.mock('./usecases', () => ({
 	listUserSummariesUseCase: listUserSummariesUseCaseMock,
 	createUserUseCase: createUserUseCaseMock,
 	updateUserUseCase: updateUserUseCaseMock,
-	deleteUserUseCase: deleteUserUseCaseMock,
 	UserModelValidationError: UserModelValidationErrorMock,
 	UserOptimisticLockError: UserOptimisticLockErrorMock
 }));
@@ -45,6 +42,7 @@ describe('user routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			}
 		]);
@@ -57,6 +55,7 @@ describe('user routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			}
 		]);
@@ -67,6 +66,7 @@ describe('user routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: new Date('2026-02-19T00:00:00.000Z'),
 				taskCount: 3
 			}
@@ -80,6 +80,7 @@ describe('user routes', () => {
 			{
 				id: 'user-1',
 				name: '伊藤',
+				isArchived: false,
 				updatedAt: '2026-02-19T00:00:00.000Z',
 				taskCount: 3
 			}
@@ -90,6 +91,7 @@ describe('user routes', () => {
 		createUserUseCaseMock.mockResolvedValueOnce({
 			id: 'user-2',
 			name: '田中',
+			isArchived: false,
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
@@ -107,6 +109,7 @@ describe('user routes', () => {
 		expect(body).toEqual({
 			id: 'user-2',
 			name: '田中',
+			isArchived: false,
 			updatedAt: '2026-02-20T00:00:00.000Z'
 		});
 	});
@@ -155,7 +158,7 @@ describe('user routes', () => {
 				'Content-Type': 'application/json'
 			},
 			body: JSON.stringify({
-				name: '更新',
+				isArchived: true,
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
 		});
@@ -165,30 +168,5 @@ describe('user routes', () => {
 		expect(body).toEqual({
 			error: 'user は他ユーザーによって更新されました。再読み込みして再度お試しください。'
 		});
-	});
-
-	it('DELETE /api/users/:id should delete user', async () => {
-		deleteUserUseCaseMock.mockResolvedValueOnce(true);
-
-		const response = await createApp().request('/api/users/user-1', {
-			method: 'DELETE'
-		});
-
-		expect(response.status).toBe(204);
-		expect(deleteUserUseCaseMock).toHaveBeenCalledWith('user-1');
-	});
-
-	it('DELETE /api/users/:id should return 400 for validation error', async () => {
-		deleteUserUseCaseMock.mockRejectedValueOnce(
-			new UserModelValidationErrorMock('担当タスクが存在するユーザーは削除できません。')
-		);
-
-		const response = await createApp().request('/api/users/user-1', {
-			method: 'DELETE'
-		});
-		const body = await response.json();
-
-		expect(response.status).toBe(400);
-		expect(body).toEqual({ error: '担当タスクが存在するユーザーは削除できません。' });
 	});
 });

@@ -13,9 +13,10 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-03-03',
 		progress: 20,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -77,7 +78,7 @@ describe('GanttTimelinePane.svelte', () => {
 			startDate: '2026-03-03',
 			endDate: '2026-03-06',
 			sortOrder: 1,
-			predecessorTaskId: 'task-1'
+			predecessorTaskIds: ['task-1']
 		});
 		const onSelect = vi.fn();
 		const onEdit = vi.fn();

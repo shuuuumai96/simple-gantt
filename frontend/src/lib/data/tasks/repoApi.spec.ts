@@ -52,6 +52,7 @@ function userFixture(overrides: Record<string, unknown> = {}) {
 	return {
 		id: 'user-1',
 		name: '伊藤',
+		isArchived: false,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		...overrides
 	};
@@ -75,28 +76,10 @@ function taskFixture(overrides: Record<string, unknown> = {}) {
 		progress: 20,
 		note: '',
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-03-01T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
-		...overrides
-	};
-}
-
-function taskHistoryFixture(overrides: Record<string, unknown> = {}) {
-	return {
-		id: 'history-1',
-		taskId: 'task-1',
-		projectId: 'project-1',
-		action: 'updated',
-		changedFields: ['title'],
-		title: '要件確認',
-		note: '',
-		startDate: '2026-03-01',
-		endDate: '2026-03-03',
-		progress: 20,
-		assigneeIds: [],
-		predecessorTaskId: null,
-		createdAt: '2026-03-01T01:00:00.000Z',
+		predecessorTaskIds: [],
 		...overrides
 	};
 }
@@ -153,8 +136,9 @@ describe('apiTasksRepo', () => {
 			.mockResolvedValueOnce({ data: [userSummaryFixture()] });
 		axiosMocks.client.put.mockResolvedValueOnce({ data: [userFixture()] });
 		axiosMocks.client.post.mockResolvedValueOnce({ data: userFixture({ id: 'user-3' }) });
-		axiosMocks.client.patch.mockResolvedValueOnce({ data: userFixture({ name: '佐藤' }) });
-		axiosMocks.client.delete.mockResolvedValueOnce(undefined);
+		axiosMocks.client.patch.mockResolvedValueOnce({
+			data: userFixture({ name: '佐藤', isArchived: true })
+		});
 
 		await expect(apiTasksRepo.listProjectMembers('project-1')).resolves.toEqual([userFixture()]);
 		await expect(apiTasksRepo.setProjectMembers('project-1', ['user-1'])).resolves.toEqual([
@@ -168,10 +152,10 @@ describe('apiTasksRepo', () => {
 		await expect(
 			apiTasksRepo.updateUser('user-1', {
 				name: '佐藤',
+				isArchived: true,
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})
-		).resolves.toEqual(userFixture({ name: '佐藤' }));
-		await expect(apiTasksRepo.removeUser('user-1')).resolves.toBeUndefined();
+		).resolves.toEqual(userFixture({ name: '佐藤', isArchived: true }));
 
 		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/projects/project-1/members');
 		expect(axiosMocks.client.put).toHaveBeenCalledWith('/api/projects/project-1/members', {
@@ -182,25 +166,30 @@ describe('apiTasksRepo', () => {
 		expect(axiosMocks.client.post).toHaveBeenCalledWith('/api/users', { name: '新規' });
 		expect(axiosMocks.client.patch).toHaveBeenCalledWith('/api/users/user-1', {
 			name: '佐藤',
+			isArchived: true,
 			updatedAt: '2026-03-01T00:00:00.000Z'
 		});
-		expect(axiosMocks.client.delete).toHaveBeenCalledWith('/api/users/user-1');
 	});
 
-	it('task endpoints should parse successful responses', async () => {
-		axiosMocks.client.get
-			.mockResolvedValueOnce({ data: [taskFixture()] })
-			.mockResolvedValueOnce({ data: [taskHistoryFixture()] });
+	it('task endpoints including importTasks should parse successful responses', async () => {
+		axiosMocks.client.get.mockResolvedValueOnce({ data: [taskFixture()] });
 		axiosMocks.client.post
 			.mockResolvedValueOnce({ data: taskFixture({ id: 'task-2' }) })
-			.mockResolvedValueOnce({ data: [taskFixture({ id: 'task-2', sortOrder: 1 })] });
-		axiosMocks.client.patch.mockResolvedValueOnce({ data: taskFixture({ title: '更新後' }) });
+			.mockResolvedValueOnce({ data: [taskFixture({ id: 'task-2', sortOrder: 1 })] })
+			.mockResolvedValueOnce({
+				data: {
+					importedCount: 1,
+					createdCount: 0,
+					updatedCount: 1,
+					tasks: [taskFixture({ id: 'task-1', title: '取込後', version: 2 })]
+				}
+			});
+		axiosMocks.client.patch.mockResolvedValueOnce({
+			data: taskFixture({ title: '更新後', version: 2 })
+		});
 		axiosMocks.client.delete.mockResolvedValueOnce(undefined);
 
 		await expect(apiTasksRepo.list('project-1')).resolves.toEqual([taskFixture()]);
-		await expect(apiTasksRepo.listTaskHistory('project-1', 'task-1')).resolves.toEqual([
-			taskHistoryFixture()
-		]);
 		await expect(
 			apiTasksRepo.create('project-1', {
 				title: '新規タスク',
@@ -209,24 +198,40 @@ describe('apiTasksRepo', () => {
 				endDate: '2026-03-03',
 				progress: 20,
 				assigneeIds: [],
-				predecessorTaskId: null
+				predecessorTaskIds: []
 			})
 		).resolves.toEqual(taskFixture({ id: 'task-2' }));
 		await expect(
 			apiTasksRepo.update('project-1', 'task-1', {
 				title: '更新後',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			})
-		).resolves.toEqual(taskFixture({ title: '更新後' }));
+		).resolves.toEqual(taskFixture({ title: '更新後', version: 2 }));
 		await expect(apiTasksRepo.reorder('project-1', ['task-2'])).resolves.toEqual([
 			taskFixture({ id: 'task-2', sortOrder: 1 })
 		]);
+		await expect(
+			apiTasksRepo.importTasks('project-1', [
+				{
+					taskId: 'task-1',
+					title: '取込後',
+					startDate: '2026-03-01',
+					endDate: '2026-03-03',
+					progress: 20,
+					note: '',
+					assigneeIds: [],
+					predecessorTaskIds: []
+				}
+			])
+		).resolves.toEqual({
+			importedCount: 1,
+			createdCount: 0,
+			updatedCount: 1,
+			tasks: [taskFixture({ id: 'task-1', title: '取込後', version: 2 })]
+		});
 		await expect(apiTasksRepo.remove('project-1', 'task-1')).resolves.toBeUndefined();
 
 		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/tasks', {
-			params: { projectId: 'project-1' }
-		});
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(2, '/api/tasks/task-1/history', {
 			params: { projectId: 'project-1' }
 		});
 		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(
@@ -239,7 +244,7 @@ describe('apiTasksRepo', () => {
 				endDate: '2026-03-03',
 				progress: 20,
 				assigneeIds: [],
-				predecessorTaskId: null
+				predecessorTaskIds: []
 			},
 			{
 				params: { projectId: 'project-1' }
@@ -249,7 +254,7 @@ describe('apiTasksRepo', () => {
 			'/api/tasks/task-1',
 			{
 				title: '更新後',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			},
 			{
 				params: { projectId: 'project-1' }
@@ -259,6 +264,27 @@ describe('apiTasksRepo', () => {
 			2,
 			'/api/tasks/reorder',
 			{ ids: ['task-2'] },
+			{
+				params: { projectId: 'project-1' }
+			}
+		);
+		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(
+			3,
+			'/api/tasks/import',
+			{
+				items: [
+					{
+						taskId: 'task-1',
+						title: '取込後',
+						startDate: '2026-03-01',
+						endDate: '2026-03-03',
+						progress: 20,
+						note: '',
+						assigneeIds: [],
+						predecessorTaskIds: []
+					}
+				]
+			},
 			{
 				params: { projectId: 'project-1' }
 			}
@@ -298,37 +324,9 @@ describe('apiTasksRepo', () => {
 				endDate: '2026-02-21',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: null
+				predecessorTaskIds: []
 			})
 		).rejects.toThrow('APIレスポンスの形式が不正です。');
-	});
-
-	it('listTaskHistory should reject invalid payload from API', async () => {
-		axiosMocks.client.get.mockResolvedValueOnce({
-			data: [
-				{
-					id: 'history-1',
-					taskId: 'task-1'
-				}
-			]
-		});
-
-		await expect(apiTasksRepo.listTaskHistory('project-1', 'task-1')).rejects.toThrow(
-			'APIレスポンスの形式が不正です。'
-		);
-	});
-
-	it('listTaskHistory should reject non-array and primitive history payloads', async () => {
-		axiosMocks.client.get
-			.mockResolvedValueOnce({ data: { broken: true } })
-			.mockResolvedValueOnce({ data: [null] });
-
-		await expect(apiTasksRepo.listTaskHistory('project-1', 'task-1')).rejects.toThrow(
-			'APIレスポンスの形式が不正です。'
-		);
-		await expect(apiTasksRepo.listTaskHistory('project-1', 'task-1')).rejects.toThrow(
-			'APIレスポンスの形式が不正です。'
-		);
 	});
 
 	it('listProjects should keep server error messages for axios errors', async () => {
@@ -376,15 +374,14 @@ describe('apiTasksRepo', () => {
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError)
+			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError);
 		axiosMocks.client.patch
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError);
 		axiosMocks.client.put.mockRejectedValueOnce(axiosMessageError);
-		axiosMocks.client.delete
-			.mockRejectedValueOnce(axiosMessageError)
-			.mockRejectedValueOnce(axiosMessageError);
+		axiosMocks.client.delete.mockRejectedValueOnce(axiosMessageError);
 
 		await expect(apiTasksRepo.listProjectSummaries()).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.listProjectMembers('project-1')).rejects.toThrow('network boom');
@@ -401,10 +398,24 @@ describe('apiTasksRepo', () => {
 				endDate: '2026-02-21',
 				progress: 0,
 				assigneeIds: [],
-				predecessorTaskId: null
+				predecessorTaskIds: []
 			})
 		).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.reorder('project-1', ['task-1'])).rejects.toThrow('network boom');
+		await expect(
+			apiTasksRepo.importTasks('project-1', [
+				{
+					taskId: null,
+					title: 'new',
+					note: '',
+					startDate: '2026-02-20',
+					endDate: '2026-02-21',
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: []
+				}
+			])
+		).rejects.toThrow('network boom');
 		await expect(
 			apiTasksRepo.updateProject('project-1', {
 				name: 'Renamed',
@@ -420,13 +431,12 @@ describe('apiTasksRepo', () => {
 		await expect(
 			apiTasksRepo.update('project-1', 'task-1', {
 				title: 'Renamed',
-				updatedAt: '2026-03-01T00:00:00.000Z'
+				version: 1
 			})
 		).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.setProjectMembers('project-1', ['user-1'])).rejects.toThrow(
 			'network boom'
 		);
-		await expect(apiTasksRepo.removeUser('user-1')).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.remove('project-1', 'task-1')).rejects.toThrow('network boom');
 	});
 });

@@ -50,9 +50,10 @@ function taskFixture(partial: Partial<Task> = {}): Task {
 		endDate: '2026-02-21',
 		progress: 0,
 		sortOrder: 0,
+		version: 1,
 		updatedAt: '2026-02-20T00:00:00.000Z',
 		assigneeIds: [],
-		predecessorTaskId: null,
+		predecessorTaskIds: [],
 		...partial
 	};
 }
@@ -194,8 +195,12 @@ describe('gantt lifecycle helpers', () => {
 	it('subscribeToGanttStore should subscribe all channels and return unified cleanup', () => {
 		const tasks = createReadable<Task[]>([taskFixture()]);
 		const projects = createReadable([{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: 'x' }]);
-		const users = createReadable([{ id: 'user-1', name: '伊藤', updatedAt: 'x' }]);
-		const members = createReadable([{ id: 'user-2', name: '佐藤', updatedAt: 'x' }]);
+		const users = createReadable([
+			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: 'x' }
+		]);
+		const members = createReadable([
+			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: 'x' }
+		]);
 		const onTasks = vi.fn();
 		const onProjects = vi.fn();
 		const onUsers = vi.fn();
@@ -299,8 +304,12 @@ describe('gantt lifecycle helpers', () => {
 
 		const tasks = createReadable<Task[]>([taskFixture()]);
 		const projects = createReadable([{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: 'x' }]);
-		const users = createReadable([{ id: 'user-1', name: '伊藤', updatedAt: 'x' }]);
-		const members = createReadable([{ id: 'user-2', name: '佐藤', updatedAt: 'x' }]);
+		const users = createReadable([
+			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: 'x' }
+		]);
+		const members = createReadable([
+			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: 'x' }
+		]);
 		const refreshProject = vi.fn().mockResolvedValue(undefined);
 		const onTaskFiltersRestored = vi.fn();
 		const onStorageReady = vi.fn();
@@ -447,8 +456,12 @@ describe('gantt lifecycle helpers', () => {
 
 		const tasks = createReadable<Task[]>([taskFixture()]);
 		const projects = createReadable([{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: 'x' }]);
-		const users = createReadable([{ id: 'user-1', name: '伊藤', updatedAt: 'x' }]);
-		const members = createReadable([{ id: 'user-2', name: '佐藤', updatedAt: 'x' }]);
+		const users = createReadable([
+			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: 'x' }
+		]);
+		const members = createReadable([
+			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: 'x' }
+		]);
 		const refreshProject = vi.fn().mockRejectedValue(new Error('同期失敗'));
 		const onSyncError = vi.fn();
 
