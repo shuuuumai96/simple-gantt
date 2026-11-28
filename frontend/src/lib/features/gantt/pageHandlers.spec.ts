@@ -63,7 +63,6 @@ function createStateHarness(initialTasks: Task[] = []) {
 				orderedTasks: initialTasks,
 				pendingImportRows: null,
 				pendingMissingAssigneeNames: [],
-				projectMembers: [] as User[],
 				selectedProjectId: 'project-1',
 				selectedProjectName: 'project-1',
 				selectedTask,
@@ -98,7 +97,6 @@ function createStateHarness(initialTasks: Task[] = []) {
 		deps: {
 			store,
 			createUser: vi.fn(),
-			setProjectMembers: vi.fn(),
 			isBrowser: () => true,
 			confirmDelete: vi.fn().mockReturnValue(true),
 			emptyTaskForm: {

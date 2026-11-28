@@ -2,7 +2,6 @@ import type { CreateUserInput, UpdateUserInput } from '@simple-gantt/shared/task
 import { prisma } from '../../platform/prisma';
 import {
 	createUserRecord,
-	deleteProjectMembershipsByUserId,
 	findUserById,
 	findUserUpdatedAtById,
 	listUsers,
@@ -47,8 +46,7 @@ export async function createUserUseCase(payload: CreateUserInput): Promise<UserR
 }
 
 /**
- * 楽観ロックで user 名およびアーカイブ状態の更新を保護し、
- * アーカイブ時はプロジェクトメンバー候補から自動的に除外する。
+ * 楽観ロックで user 名およびアーカイブ状態の更新を保護する。
  */
 export async function updateUserUseCase(
 	userId: string,
@@ -94,10 +92,6 @@ export async function updateUserUseCase(
 					'user は他ユーザーによって更新されました。再読み込みして再度お試しください。'
 				);
 			}
-		}
-
-		if (!existing.isArchived && nextIsArchived) {
-			await deleteProjectMembershipsByUserId(userId, tx);
 		}
 
 		return updateUserById(userId, { name: nextName, isArchived: nextIsArchived }, tx);

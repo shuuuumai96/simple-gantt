@@ -198,40 +198,32 @@ describe('gantt lifecycle helpers', () => {
 		const users = createReadable([
 			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: 'x' }
 		]);
-		const members = createReadable([
-			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: 'x' }
-		]);
 		const onTasks = vi.fn();
 		const onProjects = vi.fn();
 		const onUsers = vi.fn();
-		const onProjectMembers = vi.fn();
 
 		const store: GanttStoreSubscriptions = {
 			subscribe: tasks.readable.subscribe,
 			projects: projects.readable,
-			users: users.readable,
-			projectMembers: members.readable
+			users: users.readable
 		};
 
 		const unsubscribe = subscribeToGanttStore({
 			store,
 			onTasks,
 			onProjects,
-			onUsers,
-			onProjectMembers
+			onUsers
 		});
 
 		expect(onTasks).toHaveBeenCalledTimes(1);
 		expect(onProjects).toHaveBeenCalledTimes(1);
 		expect(onUsers).toHaveBeenCalledTimes(1);
-		expect(onProjectMembers).toHaveBeenCalledTimes(1);
 
 		unsubscribe();
 
 		expect(tasks.unsubscribe).toHaveBeenCalledTimes(1);
 		expect(projects.unsubscribe).toHaveBeenCalledTimes(1);
 		expect(users.unsubscribe).toHaveBeenCalledTimes(1);
-		expect(members.unsubscribe).toHaveBeenCalledTimes(1);
 	});
 
 	it('createGanttSyncPolling should return null when gantt polling is disabled in settings', () => {
@@ -307,9 +299,6 @@ describe('gantt lifecycle helpers', () => {
 		const users = createReadable([
 			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: 'x' }
 		]);
-		const members = createReadable([
-			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: 'x' }
-		]);
 		const refreshProject = vi.fn().mockResolvedValue(undefined);
 		const onTaskFiltersRestored = vi.fn();
 		const onStorageReady = vi.fn();
@@ -320,7 +309,6 @@ describe('gantt lifecycle helpers', () => {
 				subscribe: tasks.readable.subscribe,
 				projects: projects.readable,
 				users: users.readable,
-				projectMembers: members.readable,
 				loadProjects: vi
 					.fn()
 					.mockResolvedValue([{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: 'x' }]),
@@ -340,7 +328,6 @@ describe('gantt lifecycle helpers', () => {
 			onTasks: vi.fn(),
 			onProjects: vi.fn(),
 			onUsers: vi.fn(),
-			onProjectMembers: vi.fn(),
 			onSyncError: vi.fn(),
 			onInitializeSuccess,
 			onInitializeError: vi.fn()
@@ -362,7 +349,6 @@ describe('gantt lifecycle helpers', () => {
 		expect(tasks.unsubscribe).toHaveBeenCalledTimes(1);
 		expect(projects.unsubscribe).toHaveBeenCalledTimes(1);
 		expect(users.unsubscribe).toHaveBeenCalledTimes(1);
-		expect(members.unsubscribe).toHaveBeenCalledTimes(1);
 		expect(refreshProject).not.toHaveBeenCalled();
 	});
 
@@ -372,7 +358,6 @@ describe('gantt lifecycle helpers', () => {
 		const tasks = createReadable<Task[]>([]);
 		const projects = createReadable([]);
 		const users = createReadable([]);
-		const members = createReadable([]);
 		const onInitializeError = vi.fn();
 
 		const unmountEmpty = mountGanttPageLifecycle({
@@ -380,7 +365,6 @@ describe('gantt lifecycle helpers', () => {
 				subscribe: tasks.readable.subscribe,
 				projects: projects.readable,
 				users: users.readable,
-				projectMembers: members.readable,
 				loadProjects: vi.fn().mockResolvedValue([]),
 				load: vi.fn().mockResolvedValue([])
 			},
@@ -398,7 +382,6 @@ describe('gantt lifecycle helpers', () => {
 			onTasks: vi.fn(),
 			onProjects: vi.fn(),
 			onUsers: vi.fn(),
-			onProjectMembers: vi.fn(),
 			onSyncError: vi.fn(),
 			onInitializeSuccess: vi.fn(),
 			onInitializeError
@@ -415,7 +398,6 @@ describe('gantt lifecycle helpers', () => {
 				subscribe: tasks.readable.subscribe,
 				projects: projects.readable,
 				users: users.readable,
-				projectMembers: members.readable,
 				loadProjects: vi.fn().mockRejectedValue(new Error('初期化失敗')),
 				load: vi.fn().mockResolvedValue([])
 			},
@@ -433,7 +415,6 @@ describe('gantt lifecycle helpers', () => {
 			onTasks: vi.fn(),
 			onProjects: vi.fn(),
 			onUsers: vi.fn(),
-			onProjectMembers: vi.fn(),
 			onSyncError: vi.fn(),
 			onInitializeSuccess: vi.fn(),
 			onInitializeError: onInitializeErrorForFailure
@@ -459,9 +440,6 @@ describe('gantt lifecycle helpers', () => {
 		const users = createReadable([
 			{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: 'x' }
 		]);
-		const members = createReadable([
-			{ id: 'user-2', name: '佐藤', isArchived: false, updatedAt: 'x' }
-		]);
 		const refreshProject = vi.fn().mockRejectedValue(new Error('同期失敗'));
 		const onSyncError = vi.fn();
 
@@ -470,7 +448,6 @@ describe('gantt lifecycle helpers', () => {
 				subscribe: tasks.readable.subscribe,
 				projects: projects.readable,
 				users: users.readable,
-				projectMembers: members.readable,
 				loadProjects: vi
 					.fn()
 					.mockResolvedValue([{ id: 'project-1', name: 'A', sortOrder: 0, updatedAt: 'x' }]),
@@ -490,7 +467,6 @@ describe('gantt lifecycle helpers', () => {
 			onTasks: vi.fn(),
 			onProjects: vi.fn(),
 			onUsers: vi.fn(),
-			onProjectMembers: vi.fn(),
 			onSyncError,
 			onInitializeSuccess: vi.fn(),
 			onInitializeError: vi.fn()

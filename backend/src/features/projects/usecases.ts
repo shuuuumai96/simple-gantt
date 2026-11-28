@@ -1,21 +1,13 @@
-import type {
-	CreateProjectInput,
-	SetProjectMembersInput,
-	UpdateProjectInput
-} from '@simple-gantt/shared/tasks';
+import type { CreateProjectInput, UpdateProjectInput } from '@simple-gantt/shared/tasks';
 import { prisma } from '../../platform/prisma';
-import type { UserRecord } from '../users/repository';
 import {
-	countActiveUsersByIds,
 	createProjectRecord,
 	deleteProjectById,
 	findProjectById,
 	findProjectUpdatedAtById,
 	listProjects,
-	listProjectMembers,
 	listProjectsWithTaskCount,
 	nextProjectSortOrder,
-	replaceProjectMembers,
 	type ProjectRecord,
 	type ProjectSummaryRecord,
 	updateProjectById,
@@ -46,19 +38,6 @@ export async function listProjectsUseCase(): Promise<ProjectRecord[]> {
  */
 export async function listProjectSummariesUseCase(): Promise<ProjectSummaryRecord[]> {
 	return listProjectsWithTaskCount();
-}
-
-/**
- * project メンバー一覧を返す。
- * project 未存在は 404 判定できるよう null を返す。
- */
-export async function listProjectMembersUseCase(projectId: string): Promise<UserRecord[] | null> {
-	const existing = await findProjectById(projectId);
-	if (!existing) {
-		return null;
-	}
-
-	return listProjectMembers(projectId);
 }
 
 /**
@@ -153,32 +132,4 @@ export async function reorderProjectsUseCase(ids: string[]): Promise<ProjectReco
 	});
 
 	return listProjects();
-}
-
-/**
- * project メンバーを全置換で更新する。
- * 過去の担当履歴を壊さず、有効なユーザーのみを担当候補として設定する。
- */
-export async function setProjectMembersUseCase(
-	projectId: string,
-	payload: SetProjectMembersInput
-): Promise<UserRecord[] | null> {
-	const existing = await findProjectById(projectId);
-	if (!existing) {
-		return null;
-	}
-
-	const uniqueUserIds = [...new Set(payload.userIds)];
-	const activeUserCount = await countActiveUsersByIds(uniqueUserIds);
-	if (activeUserCount !== uniqueUserIds.length) {
-		throw new ProjectModelValidationError(
-			'userIds に存在しない、またはアーカイブ済みの user が含まれます。'
-		);
-	}
-
-	await prisma.$transaction(async (tx) => {
-		await replaceProjectMembers(projectId, uniqueUserIds, tx);
-	});
-
-	return listProjectMembers(projectId);
 }

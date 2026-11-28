@@ -3,12 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
 	listProjectsUseCaseMock,
 	listProjectSummariesUseCaseMock,
-	listProjectMembersUseCaseMock,
 	createProjectUseCaseMock,
 	updateProjectUseCaseMock,
 	deleteProjectUseCaseMock,
 	reorderProjectsUseCaseMock,
-	setProjectMembersUseCaseMock,
 	ProjectModelValidationErrorMock,
 	ProjectOptimisticLockErrorMock
 } = vi.hoisted(() => {
@@ -18,12 +16,10 @@ const {
 	return {
 		listProjectsUseCaseMock: vi.fn(),
 		listProjectSummariesUseCaseMock: vi.fn(),
-		listProjectMembersUseCaseMock: vi.fn(),
 		createProjectUseCaseMock: vi.fn(),
 		updateProjectUseCaseMock: vi.fn(),
 		deleteProjectUseCaseMock: vi.fn(),
 		reorderProjectsUseCaseMock: vi.fn(),
-		setProjectMembersUseCaseMock: vi.fn(),
 		ProjectModelValidationErrorMock,
 		ProjectOptimisticLockErrorMock
 	};
@@ -32,12 +28,10 @@ const {
 vi.mock('./usecases', () => ({
 	listProjectsUseCase: listProjectsUseCaseMock,
 	listProjectSummariesUseCase: listProjectSummariesUseCaseMock,
-	listProjectMembersUseCase: listProjectMembersUseCaseMock,
 	createProjectUseCase: createProjectUseCaseMock,
 	updateProjectUseCase: updateProjectUseCaseMock,
 	deleteProjectUseCase: deleteProjectUseCaseMock,
 	reorderProjectsUseCase: reorderProjectsUseCaseMock,
-	setProjectMembersUseCase: setProjectMembersUseCaseMock,
 	ProjectModelValidationError: ProjectModelValidationErrorMock,
 	ProjectOptimisticLockError: ProjectOptimisticLockErrorMock
 }));
@@ -124,89 +118,5 @@ describe('project routes', () => {
 			sortOrder: 1,
 			updatedAt: '2026-02-20T00:00:00.000Z'
 		});
-	});
-
-	it('GET /api/projects/:id/members should return members', async () => {
-		listProjectMembersUseCaseMock.mockResolvedValueOnce([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-20T00:00:00.000Z')
-			}
-		]);
-
-		const response = await createApp().request('/api/projects/project-1/members');
-		const body = await response.json();
-
-		expect(response.status).toBe(200);
-		expect(body).toEqual([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: '2026-02-20T00:00:00.000Z'
-			}
-		]);
-		expect(listProjectMembersUseCaseMock).toHaveBeenCalledWith('project-1');
-	});
-
-	it('GET /api/projects/:id/members should return 404 when project does not exist', async () => {
-		listProjectMembersUseCaseMock.mockResolvedValueOnce(null);
-
-		const response = await createApp().request('/api/projects/project-missing/members');
-		const body = await response.json();
-
-		expect(response.status).toBe(404);
-		expect(body).toEqual({
-			error: 'project not found'
-		});
-	});
-
-	it('PUT /api/projects/:id/members should replace project members', async () => {
-		setProjectMembersUseCaseMock.mockResolvedValueOnce([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-20T00:00:00.000Z')
-			},
-			{
-				id: 'user-2',
-				name: '佐藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-20T00:00:00.000Z')
-			}
-		]);
-
-		const response = await createApp().request('/api/projects/project-1/members', {
-			method: 'PUT',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				userIds: ['user-1', 'user-2']
-			})
-		});
-		const body = await response.json();
-
-		expect(response.status).toBe(200);
-		expect(setProjectMembersUseCaseMock).toHaveBeenCalledWith('project-1', {
-			userIds: ['user-1', 'user-2']
-		});
-		expect(body).toEqual([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: '2026-02-20T00:00:00.000Z'
-			},
-			{
-				id: 'user-2',
-				name: '佐藤',
-				isArchived: false,
-				updatedAt: '2026-02-20T00:00:00.000Z'
-			}
-		]);
 	});
 });

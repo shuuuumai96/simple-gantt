@@ -29,7 +29,6 @@ const mockRepoState = vi.hoisted(() => {
 
 	let projects: Project[] = [];
 	let users: User[] = [];
-	let projectMembers: Record<string, string[]> = {};
 	let tasks: Task[] | null = null;
 	let seq = 1;
 
@@ -117,10 +116,6 @@ const mockRepoState = vi.hoisted(() => {
 			{ id: 'user-yamada', name: '山田', isArchived: false, updatedAt },
 			{ id: 'user-suzuki', name: '鈴木', isArchived: false, updatedAt }
 		];
-		projectMembers = {
-			'project-default': ['user-ito', 'user-sato', 'user-yamada'],
-			'project-mobile': ['user-yamada', 'user-suzuki']
-		};
 		tasks = null;
 	}
 
@@ -131,7 +126,10 @@ const mockRepoState = vi.hoisted(() => {
 			return projects.map((project) => ({ ...project }));
 		},
 		async listProjectSummaries() {
-			return [];
+			return projects.map((project) => ({
+				...project,
+				taskCount: ensureTasks().filter((task) => task.projectId === project.id).length
+			}));
 		},
 		async createProject(input) {
 			const created: Project = {
@@ -141,7 +139,6 @@ const mockRepoState = vi.hoisted(() => {
 				updatedAt: nextUpdatedAt()
 			};
 			projects.push(created);
-			projectMembers[created.id] = [];
 			return { ...created };
 		},
 		async updateProject() {
@@ -151,21 +148,14 @@ const mockRepoState = vi.hoisted(() => {
 			return [];
 		},
 		async removeProject() {},
-		async listProjectMembers(projectId: string) {
-			const memberSet = new Set(projectMembers[projectId] ?? []);
-			return users
-				.filter((user) => !user.isArchived && memberSet.has(user.id))
-				.map((user) => ({ ...user }));
-		},
-		async setProjectMembers(projectId: string, userIds: string[]) {
-			projectMembers[projectId] = [...new Set(userIds)];
-			return this.listProjectMembers(projectId);
-		},
 		async listUsers() {
 			return users.map((user) => ({ ...user }));
 		},
 		async listUserSummaries() {
-			return [];
+			return users.map((user) => ({
+				...user,
+				taskCount: ensureTasks().filter((task) => task.assigneeIds.includes(user.id)).length
+			}));
 		},
 		async createUser(input: CreateUserInput) {
 			const created: User = {
@@ -397,7 +387,10 @@ describe('/+page.svelte', () => {
 		await expect.element(page.getByRole('button', { name: 'Day' })).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Week' })).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Month' })).toBeInTheDocument();
-		await expect.element(page.getByRole('link', { name: '管理' })).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('button', { name: 'プロジェクト管理' }))
+			.toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'メンバー (4)' })).toBeInTheDocument();
 		await expect.element(page.getByRole('link', { name: '設定' })).toBeInTheDocument();
 	});
 
@@ -829,9 +822,7 @@ describe('/+page.svelte', () => {
 			.not.toBeInTheDocument();
 
 		const users = await tasksRepo.listUsers();
-		const members = await tasksRepo.listProjectMembers('project-default');
 		expect(users.some((user) => user.name === '新規担当者B')).toBe(true);
-		expect(members.some((user) => user.name === '新規担当者B')).toBe(true);
 	});
 
 	it('should upsert existing and new tasks atomically on CSV import', async () => {

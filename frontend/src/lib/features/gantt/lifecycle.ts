@@ -47,7 +47,6 @@ export type GanttStoreSubscriptions = {
 	subscribe: ReadableLike<Task[]>['subscribe'];
 	projects: ReadableLike<Project[]>;
 	users: ReadableLike<User[]>;
-	projectMembers: ReadableLike<User[]>;
 };
 
 /**
@@ -72,7 +71,6 @@ export type MountGanttPageLifecycleParams = {
 	onTasks: (tasks: Task[]) => void;
 	onProjects: (projects: Project[]) => void;
 	onUsers: (users: User[]) => void;
-	onProjectMembers: (members: User[]) => void;
 	onSyncError: (message: string) => void;
 	onInitializeSuccess: (projectId: string) => void;
 	onInitializeError: (message: string) => void;
@@ -113,20 +111,17 @@ export function subscribeToGanttStore(params: {
 	onTasks: (tasks: Task[]) => void;
 	onProjects: (projects: Project[]) => void;
 	onUsers: (users: User[]) => void;
-	onProjectMembers: (members: User[]) => void;
 }): Unsubscribe {
-	const { store, onTasks, onProjects, onUsers, onProjectMembers } = params;
+	const { store, onTasks, onProjects, onUsers } = params;
 
 	const unsubscribeTasks = store.subscribe(onTasks);
 	const unsubscribeProjects = store.projects.subscribe(onProjects);
 	const unsubscribeUsers = store.users.subscribe(onUsers);
-	const unsubscribeProjectMembers = store.projectMembers.subscribe(onProjectMembers);
 
 	return () => {
 		unsubscribeTasks();
 		unsubscribeProjects();
 		unsubscribeUsers();
-		unsubscribeProjectMembers();
 	};
 }
 
@@ -205,8 +200,7 @@ export function mountGanttPageLifecycle(params: MountGanttPageLifecycleParams): 
 		store: params.store,
 		onTasks: params.onTasks,
 		onProjects: params.onProjects,
-		onUsers: params.onUsers,
-		onProjectMembers: params.onProjectMembers
+		onUsers: params.onUsers
 	});
 
 	const syncPolling = createGanttSyncPolling({

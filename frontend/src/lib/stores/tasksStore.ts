@@ -93,12 +93,10 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 	const { subscribe, set } = writable<Task[]>([]);
 	const projectsState = writable<Project[]>([]);
 	const usersState = writable<User[]>([]);
-	const projectMembersState = writable<User[]>([]);
 	let latestLoadRequestId = 0;
 	let currentTasks: Task[] = [];
 	let currentProjects: Project[] = [];
 	let currentUsers: User[] = [];
-	let currentProjectMembers: User[] = [];
 
 	function updateTasks(nextTasks: Task[]): void {
 		if (areTasksEqual(currentTasks, nextTasks)) {
@@ -124,41 +122,24 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		usersState.set(nextUsers);
 	}
 
-	function updateProjectMembers(nextMembers: User[]): void {
-		if (areUsersEqual(currentProjectMembers, nextMembers)) {
-			return;
-		}
-		currentProjectMembers = nextMembers;
-		projectMembersState.set(nextMembers);
-	}
-
 	async function loadProjects(): Promise<Project[]> {
 		const projects = await repo.listProjects();
 		updateProjects(projects);
 		return projects;
 	}
 
-	async function refresh(projectId: string): Promise<Task[]> {
-		const requestId = ++latestLoadRequestId;
-		const [tasks, projectMembers] = await Promise.all([
-			repo.list(projectId),
-			repo.listProjectMembers(projectId)
-		]);
-		if (requestId !== latestLoadRequestId) {
-			return tasks;
-		}
-		updateTasks(tasks);
-		updateProjectMembers(projectMembers);
-		return tasks;
+	async function loadUsers(): Promise<User[]> {
+		const users = await repo.listUsers();
+		updateUsers(users);
+		return users;
 	}
 
-	async function load(projectId: string): Promise<Task[]> {
+	async function refresh(projectId: string): Promise<Task[]> {
 		const requestId = ++latestLoadRequestId;
-		const [tasks, users, projects, projectMembers] = await Promise.all([
+		const [tasks, users, projects] = await Promise.all([
 			repo.list(projectId),
 			repo.listUsers(),
-			repo.listProjects(),
-			repo.listProjectMembers(projectId)
+			repo.listProjects()
 		]);
 		if (requestId !== latestLoadRequestId) {
 			return tasks;
@@ -166,7 +147,22 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		updateTasks(tasks);
 		updateProjects(projects);
 		updateUsers(users);
-		updateProjectMembers(projectMembers);
+		return tasks;
+	}
+
+	async function load(projectId: string): Promise<Task[]> {
+		const requestId = ++latestLoadRequestId;
+		const [tasks, users, projects] = await Promise.all([
+			repo.list(projectId),
+			repo.listUsers(),
+			repo.listProjects()
+		]);
+		if (requestId !== latestLoadRequestId) {
+			return tasks;
+		}
+		updateTasks(tasks);
+		updateProjects(projects);
+		updateUsers(users);
 		return tasks;
 	}
 
@@ -178,10 +174,8 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		users: {
 			subscribe: usersState.subscribe
 		} satisfies Readable<User[]>,
-		projectMembers: {
-			subscribe: projectMembersState.subscribe
-		} satisfies Readable<User[]>,
 		loadProjects,
+		loadUsers,
 		refresh,
 		load,
 		async create(projectId: string, input: CreateTaskInput): Promise<Task> {

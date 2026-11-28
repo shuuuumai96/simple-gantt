@@ -9,6 +9,7 @@
 		zoom: ZoomLevel;
 		projects: readonly Project[];
 		selectedProjectId: string;
+		activeUserCount: number;
 		isListColumnAuto: boolean;
 		hasSelectedTask: boolean;
 		importDisabled: boolean;
@@ -18,6 +19,8 @@
 		hasUndoableChange: boolean;
 		isUndoing: boolean;
 		onProjectChange: (projectId: string) => void;
+		onOpenProjects: () => void;
+		onOpenMembers: () => void;
 		onCreate: () => void;
 		onEdit: () => void;
 		onDelete: () => void;
@@ -33,6 +36,7 @@
 		zoom,
 		projects,
 		selectedProjectId,
+		activeUserCount,
 		isListColumnAuto,
 		hasSelectedTask,
 		importDisabled,
@@ -42,6 +46,8 @@
 		hasUndoableChange,
 		isUndoing,
 		onProjectChange,
+		onOpenProjects,
+		onOpenMembers,
 		onCreate,
 		onEdit,
 		onDelete,
@@ -142,6 +148,22 @@
 							{/each}
 						</select>
 					</label>
+					<button
+						type="button"
+						class="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3.5 text-sm font-medium text-slate-700 transition hover:bg-white"
+						onclick={onOpenProjects}
+					>
+						<i class="bi bi-folder2 text-sm" aria-hidden="true"></i>
+						<span>プロジェクト管理</span>
+					</button>
+					<button
+						type="button"
+						class="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white/85 px-3.5 text-sm font-medium text-slate-700 transition hover:bg-white"
+						onclick={onOpenMembers}
+					>
+						<i class="bi bi-people text-sm" aria-hidden="true"></i>
+						<span>メンバー ({activeUserCount})</span>
+					</button>
 				</div>
 
 				<div class="flex flex-wrap items-center gap-2.5">
@@ -264,14 +286,6 @@
 
 			<div class="flex flex-col items-start gap-3 xl:items-end xl:justify-self-end">
 				<div class="flex flex-wrap items-center gap-2">
-					<a
-						href={resolve('/admin/projects')}
-						class="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 px-3 text-slate-600 transition hover:bg-white hover:text-slate-800"
-						aria-label="管理"
-						title="管理"
-					>
-						<i class="bi bi-people text-base" aria-hidden="true"></i>
-					</a>
 					<a
 						href={resolve('/settings')}
 						class="inline-flex h-9 items-center justify-center rounded-xl border border-slate-200 bg-white/80 px-3 text-slate-600 transition hover:bg-white hover:text-slate-800"

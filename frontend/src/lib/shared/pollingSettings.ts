@@ -6,7 +6,6 @@ type PollingIntervalMs = (typeof POLLING_INTERVAL_OPTIONS)[number];
 
 export type PollingSettings = {
 	ganttIntervalMs: PollingIntervalMs | null;
-	adminIntervalMs: PollingIntervalMs | null;
 };
 
 type PartialPollingSettings = Partial<PollingSettings>;
@@ -37,9 +36,6 @@ export function loadPollingSettings(storage: Storage | undefined): PartialPollin
 		if (maybe.ganttIntervalMs === null || isAllowedInterval(maybe.ganttIntervalMs)) {
 			settings.ganttIntervalMs = maybe.ganttIntervalMs;
 		}
-		if (maybe.adminIntervalMs === null || isAllowedInterval(maybe.adminIntervalMs)) {
-			settings.adminIntervalMs = maybe.adminIntervalMs;
-		}
 
 		return settings;
 	} catch {
@@ -62,13 +58,13 @@ export function clearPollingSettings(storage: Storage | undefined): void {
 }
 
 export function resolvePollingIntervalForScope(params: {
-	scope: 'gantt' | 'admin';
+	scope: 'gantt';
 	defaultIntervalMs: number;
 	storage: Storage | undefined;
 }): number | null {
-	const { scope, defaultIntervalMs, storage } = params;
+	const { defaultIntervalMs, storage } = params;
 	const settings = loadPollingSettings(storage);
-	const configured = scope === 'gantt' ? settings.ganttIntervalMs : settings.adminIntervalMs;
+	const configured = settings.ganttIntervalMs;
 	if (configured === null) {
 		return null;
 	}

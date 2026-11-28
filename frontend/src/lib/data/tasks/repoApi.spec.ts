@@ -129,21 +129,15 @@ describe('apiTasksRepo', () => {
 		expect(axiosMocks.client.delete).toHaveBeenCalledWith('/api/projects/project-1');
 	});
 
-	it('member and user endpoints should parse successful responses', async () => {
+	it('user endpoints should parse successful responses', async () => {
 		axiosMocks.client.get
-			.mockResolvedValueOnce({ data: [userFixture()] })
 			.mockResolvedValueOnce({ data: [userFixture({ id: 'user-2' })] })
 			.mockResolvedValueOnce({ data: [userSummaryFixture()] });
-		axiosMocks.client.put.mockResolvedValueOnce({ data: [userFixture()] });
 		axiosMocks.client.post.mockResolvedValueOnce({ data: userFixture({ id: 'user-3' }) });
 		axiosMocks.client.patch.mockResolvedValueOnce({
 			data: userFixture({ name: '佐藤', isArchived: true })
 		});
 
-		await expect(apiTasksRepo.listProjectMembers('project-1')).resolves.toEqual([userFixture()]);
-		await expect(apiTasksRepo.setProjectMembers('project-1', ['user-1'])).resolves.toEqual([
-			userFixture()
-		]);
 		await expect(apiTasksRepo.listUsers()).resolves.toEqual([userFixture({ id: 'user-2' })]);
 		await expect(apiTasksRepo.listUserSummaries()).resolves.toEqual([userSummaryFixture()]);
 		await expect(apiTasksRepo.createUser({ name: '新規' })).resolves.toEqual(
@@ -157,12 +151,8 @@ describe('apiTasksRepo', () => {
 			})
 		).resolves.toEqual(userFixture({ name: '佐藤', isArchived: true }));
 
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/projects/project-1/members');
-		expect(axiosMocks.client.put).toHaveBeenCalledWith('/api/projects/project-1/members', {
-			userIds: ['user-1']
-		});
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(2, '/api/users');
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(3, '/api/users/summary');
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/users');
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(2, '/api/users/summary');
 		expect(axiosMocks.client.post).toHaveBeenCalledWith('/api/users', { name: '新規' });
 		expect(axiosMocks.client.patch).toHaveBeenCalledWith('/api/users/user-1', {
 			name: '佐藤',
@@ -367,7 +357,6 @@ describe('apiTasksRepo', () => {
 		axiosMocks.client.get
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError)
-			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError);
 		axiosMocks.client.post
 			.mockRejectedValueOnce(axiosMessageError)
@@ -380,11 +369,9 @@ describe('apiTasksRepo', () => {
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError)
 			.mockRejectedValueOnce(axiosMessageError);
-		axiosMocks.client.put.mockRejectedValueOnce(axiosMessageError);
 		axiosMocks.client.delete.mockRejectedValueOnce(axiosMessageError);
 
 		await expect(apiTasksRepo.listProjectSummaries()).rejects.toThrow('network boom');
-		await expect(apiTasksRepo.listProjectMembers('project-1')).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.listUserSummaries()).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.list('project-1')).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.createProject({ name: 'P2' })).rejects.toThrow('network boom');
@@ -434,9 +421,6 @@ describe('apiTasksRepo', () => {
 				version: 1
 			})
 		).rejects.toThrow('network boom');
-		await expect(apiTasksRepo.setProjectMembers('project-1', ['user-1'])).rejects.toThrow(
-			'network boom'
-		);
 		await expect(apiTasksRepo.remove('project-1', 'task-1')).rejects.toThrow('network boom');
 	});
 });

@@ -36,7 +36,9 @@ import { buildTaskRestoreInput, createUndoTaskUpdate, type UndoTaskUpdate } from
 type GanttPageStore = Pick<
 	GanttTasksStore,
 	'create' | 'importTasks' | 'load' | 'remove' | 'reorder' | 'update'
->;
+> & {
+	loadUsers?: () => Promise<User[]>;
+};
 
 /**
  * 取り込み保留状態です。
@@ -57,7 +59,6 @@ export type GanttPageHandlerSnapshot = {
 	orderedTasks: Task[];
 	pendingImportRows: TaskImportRow[] | null;
 	pendingMissingAssigneeNames: string[];
-	projectMembers: User[];
 	selectedProjectId: string;
 	selectedProjectName: string;
 	selectedTask: Task | null;
@@ -98,7 +99,6 @@ export type GanttPageHandlerState = {
 export type GanttPageHandlerDependencies = {
 	store: GanttPageStore;
 	createUser: (input: CreateUserInput) => Promise<User>;
-	setProjectMembers: (projectId: string, userIds: string[]) => Promise<User[]>;
 	isBrowser: () => boolean;
 	confirmDelete: (taskTitle: string) => boolean;
 	emptyTaskForm: Readonly<TaskFormInput>;
@@ -113,6 +113,7 @@ export type GanttPageHandlers = {
 	importTasks: (file: File) => Promise<void>;
 	cancelPendingImport: () => void;
 	createMissingUsersAndContinue: () => Promise<void>;
+	createAssigneeInModal: (name: string) => Promise<void>;
 	reorderTasks: (sourceTaskId: string, targetTaskId: string) => Promise<void>;
 	openCreateModal: () => void;
 	openEditModal: (task?: Task) => void;
@@ -240,8 +241,7 @@ export function createGanttPageHandlers(params: {
 				const result = await runPrepareTaskImportWorkflow({
 					projectId: snapshot.selectedProjectId,
 					file,
-					projectMembers: snapshot.projectMembers,
-					allUsers: snapshot.users,
+					users: snapshot.users,
 					existingTasks: snapshot.orderedTasks,
 					existingTaskIds: new Set(snapshot.orderedTasks.map((task) => task.id))
 				});
@@ -276,6 +276,29 @@ export function createGanttPageHandlers(params: {
 			state.setActionSuccess('取り込みをキャンセルしました。');
 		},
 
+		async createAssigneeInModal(name: string): Promise<void> {
+			const trimmed = name.trim();
+			if (!trimmed) {
+				state.setFormError('担当者名を入力してください。');
+				return;
+			}
+
+			state.setFormError('');
+			try {
+				const created = await deps.createUser({ name: trimmed });
+				await deps.store.loadUsers?.();
+				const currentTaskForm = state.read().taskForm;
+				state.setTaskForm({
+					...currentTaskForm,
+					assigneeIds: currentTaskForm.assigneeIds.includes(created.id)
+						? currentTaskForm.assigneeIds
+						: [...currentTaskForm.assigneeIds, created.id]
+				});
+			} catch (error) {
+				state.setFormError(error instanceof Error ? error.message : '担当者の追加に失敗しました。');
+			}
+		},
+
 		async createMissingUsersAndContinue(): Promise<void> {
 			clearUndoAction();
 			state.setActionError('');
@@ -288,11 +311,9 @@ export function createGanttPageHandlers(params: {
 					rows: snapshot.pendingImportRows,
 					missingAssigneeNames: snapshot.pendingMissingAssigneeNames,
 					users: snapshot.users,
-					projectMembers: snapshot.projectMembers,
 					existingTasks: snapshot.orderedTasks,
 					existingTaskIds: new Set(snapshot.orderedTasks.map((task) => task.id)),
 					createUser: deps.createUser,
-					setProjectMembers: deps.setProjectMembers,
 					reloadProject: (projectId) => deps.store.load(projectId)
 				});
 				await handleResultByKind(result, {

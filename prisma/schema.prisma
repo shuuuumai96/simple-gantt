@@ -44,17 +44,15 @@ model Project {
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
   tasks     Task[]
-  members   ProjectMember[]
 }
 
 model User {
-  id                 String          @id
-  name               String
-  isArchived         Boolean         @default(false)
-  createdAt          DateTime        @default(now())
-  updatedAt          DateTime        @default(now()) @updatedAt
-  assignees          TaskAssignee[]
-  projectMemberships ProjectMember[]
+  id         String         @id
+  name       String
+  isArchived Boolean        @default(false)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @default(now()) @updatedAt
+  assignees  TaskAssignee[]
 }
 
 model TaskAssignee {
@@ -64,15 +62,5 @@ model TaskAssignee {
   user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@id([taskId, userId])
-  @@index([userId])
-}
-
-model ProjectMember {
-  projectId String
-  userId    String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([projectId, userId])
   @@index([userId])
 }

@@ -3,7 +3,6 @@ import type {
 	PrismaClient as PrismaClientType
 } from '../../generated/prisma/client';
 import { prisma } from '../../platform/prisma';
-import type { UserRecord } from '../users/repository';
 
 type DbClient = PrismaClientType | PrismaType.TransactionClient;
 
@@ -211,85 +210,5 @@ export async function updateProjectSortOrder(
 		data: {
 			sortOrder
 		}
-	});
-}
-
-export async function listProjectMemberUserIds(
-	projectId: string,
-	db: DbClient = prisma
-): Promise<string[]> {
-	return (
-		await db.projectMember.findMany({
-			where: {
-				projectId
-			},
-			select: {
-				userId: true
-			}
-		})
-	).map((member) => member.userId);
-}
-
-export async function listProjectMembers(
-	projectId: string,
-	db: DbClient = prisma
-): Promise<UserRecord[]> {
-	return db.user.findMany({
-		where: {
-			isArchived: false,
-			projectMemberships: {
-				some: {
-					projectId
-				}
-			}
-		},
-		orderBy: [{ name: 'asc' }, { id: 'asc' }],
-		select: {
-			id: true,
-			name: true,
-			isArchived: true,
-			updatedAt: true
-		}
-	});
-}
-
-export async function countActiveUsersByIds(
-	userIds: string[],
-	db: DbClient = prisma
-): Promise<number> {
-	if (userIds.length === 0) {
-		return 0;
-	}
-
-	return db.user.count({
-		where: {
-			id: {
-				in: userIds
-			},
-			isArchived: false
-		}
-	});
-}
-
-export async function replaceProjectMembers(
-	projectId: string,
-	userIds: string[],
-	db: DbClient = prisma
-): Promise<void> {
-	await db.projectMember.deleteMany({
-		where: {
-			projectId
-		}
-	});
-
-	if (userIds.length === 0) {
-		return;
-	}
-
-	await db.projectMember.createMany({
-		data: userIds.map((userId) => ({
-			projectId,
-			userId
-		}))
 	});
 }

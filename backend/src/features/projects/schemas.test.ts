@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	createProjectSchema,
-	reorderProjectsSchema,
-	setProjectMembersSchema,
-	updateProjectSchema
-} from './schemas';
+import { createProjectSchema, reorderProjectsSchema, updateProjectSchema } from './schemas';
 
 describe('project schemas', () => {
 	it('should parse valid project payloads', () => {
@@ -23,15 +18,11 @@ describe('project schemas', () => {
 		expect(reorderProjectsSchema.parse({ ids: ['project-1', 'project-2'] })).toEqual({
 			ids: ['project-1', 'project-2']
 		});
-		expect(setProjectMembersSchema.parse({ userIds: ['user-1'] })).toEqual({
-			userIds: ['user-1']
-		});
 	});
 
 	it('should reject invalid project payloads', () => {
 		expect(() => createProjectSchema.parse({ name: '' })).toThrow();
 		expect(() => updateProjectSchema.parse({ updatedAt: 'invalid-date' })).toThrow();
 		expect(() => reorderProjectsSchema.parse({ ids: [] })).toThrow();
-		expect(() => setProjectMembersSchema.parse({ userIds: [''] })).toThrow();
 	});
 });

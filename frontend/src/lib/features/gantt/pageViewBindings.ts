@@ -22,7 +22,7 @@ import type { ListColumnWidths, TaskDateRange, ZoomLevel } from './types';
 export type GanttPageViewSnapshot = {
 	assigneeNamesByTaskId: Record<string, string[]>;
 	orderedTasks: Task[];
-	projectMembers: User[];
+	users: User[];
 	taskDatePreviews: Record<string, TaskDateRange>;
 	taskById: ReadonlyMap<string, Task>;
 };
@@ -84,9 +84,7 @@ export function createGanttPageViewBindings(params: {
 		autoFitListColumns(): void {
 			const snapshot = state.read();
 			state.setIsListColumnAuto(true);
-			state.setListColumnWidths(
-				computeAutoColumnWidths(snapshot.orderedTasks, snapshot.projectMembers)
-			);
+			state.setListColumnWidths(computeAutoColumnWidths(snapshot.orderedTasks, snapshot.users));
 		},
 
 		selectTask(taskId: string): void {

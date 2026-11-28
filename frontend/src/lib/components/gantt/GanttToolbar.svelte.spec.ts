@@ -14,6 +14,7 @@ function renderToolbar(
 		zoom: 'day' | 'week' | 'month';
 		projects: readonly Project[];
 		selectedProjectId: string;
+		activeUserCount: number;
 		isListColumnAuto: boolean;
 		hasSelectedTask: boolean;
 		importDisabled: boolean;
@@ -23,6 +24,8 @@ function renderToolbar(
 		hasUndoableChange: boolean;
 		isUndoing: boolean;
 		onProjectChange: (projectId: string) => void;
+		onOpenProjects: () => void;
+		onOpenMembers: () => void;
 		onCreate: () => void;
 		onEdit: () => void;
 		onDelete: () => void;
@@ -39,6 +42,7 @@ function renderToolbar(
 			zoom: 'day',
 			projects,
 			selectedProjectId: 'project-1',
+			activeUserCount: 3,
 			isListColumnAuto: false,
 			hasSelectedTask: true,
 			importDisabled: false,
@@ -48,6 +52,8 @@ function renderToolbar(
 			hasUndoableChange: false,
 			isUndoing: false,
 			onProjectChange: vi.fn(),
+			onOpenProjects: vi.fn(),
+			onOpenMembers: vi.fn(),
 			onCreate: vi.fn(),
 			onEdit: vi.fn(),
 			onDelete: vi.fn(),
@@ -65,6 +71,8 @@ function renderToolbar(
 describe('GanttToolbar.svelte', () => {
 	it('should fire project and toolbar action callbacks', async () => {
 		const onProjectChange = vi.fn();
+		const onOpenProjects = vi.fn();
+		const onOpenMembers = vi.fn();
 		const onCreate = vi.fn();
 		const onEdit = vi.fn();
 		const onDelete = vi.fn();
@@ -75,6 +83,8 @@ describe('GanttToolbar.svelte', () => {
 
 		renderToolbar({
 			onProjectChange,
+			onOpenProjects,
+			onOpenMembers,
 			onCreate,
 			onEdit,
 			onDelete,
@@ -86,6 +96,8 @@ describe('GanttToolbar.svelte', () => {
 		});
 
 		await page.getByRole('combobox', { name: 'Project' }).selectOptions('project-2');
+		await page.getByRole('button', { name: 'プロジェクト管理' }).click();
+		await page.getByRole('button', { name: 'メンバー (3)' }).click();
 		await page.getByRole('button', { name: 'タスク追加' }).click();
 		await page.getByRole('button', { name: '編集' }).click();
 		await page.getByRole('button', { name: '削除' }).click();
@@ -95,6 +107,8 @@ describe('GanttToolbar.svelte', () => {
 		await page.getByRole('button', { name: 'Month' }).click();
 
 		expect(onProjectChange).toHaveBeenCalledWith('project-2');
+		expect(onOpenProjects).toHaveBeenCalledOnce();
+		expect(onOpenMembers).toHaveBeenCalledOnce();
 		expect(onCreate).toHaveBeenCalledOnce();
 		expect(onEdit).toHaveBeenCalledOnce();
 		expect(onDelete).toHaveBeenCalledOnce();

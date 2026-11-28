@@ -189,8 +189,7 @@ export async function findTaskByIdOrThrow(
 	});
 }
 
-export async function countProjectMembersByUserIds(
-	projectId: string,
+export async function countActiveUsersByIds(
 	userIds: string[],
 	db: DbClient = prisma
 ): Promise<number> {
@@ -198,15 +197,12 @@ export async function countProjectMembersByUserIds(
 		return 0;
 	}
 
-	return db.projectMember.count({
+	return db.user.count({
 		where: {
-			projectId,
-			userId: {
+			id: {
 				in: userIds
 			},
-			user: {
-				isArchived: false
-			}
+			isArchived: false
 		}
 	});
 }

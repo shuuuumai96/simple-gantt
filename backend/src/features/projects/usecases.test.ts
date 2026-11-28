@@ -13,10 +13,7 @@ const {
 	findProjectUpdatedAtByIdMock,
 	deleteProjectByIdMock,
 	listProjectIdsMock,
-	updateProjectSortOrderMock,
-	listProjectMembersMock,
-	countActiveUsersByIdsMock,
-	replaceProjectMembersMock
+	updateProjectSortOrderMock
 } = vi.hoisted(() => {
 	const txMock = { tx: true };
 	return {
@@ -34,10 +31,7 @@ const {
 		findProjectUpdatedAtByIdMock: vi.fn(),
 		deleteProjectByIdMock: vi.fn(),
 		listProjectIdsMock: vi.fn(),
-		updateProjectSortOrderMock: vi.fn(),
-		listProjectMembersMock: vi.fn(),
-		countActiveUsersByIdsMock: vi.fn(),
-		replaceProjectMembersMock: vi.fn()
+		updateProjectSortOrderMock: vi.fn()
 	};
 });
 
@@ -56,22 +50,17 @@ vi.mock('./repository', () => ({
 	findProjectUpdatedAtById: findProjectUpdatedAtByIdMock,
 	deleteProjectById: deleteProjectByIdMock,
 	listProjectIds: listProjectIdsMock,
-	updateProjectSortOrder: updateProjectSortOrderMock,
-	listProjectMembers: listProjectMembersMock,
-	countActiveUsersByIds: countActiveUsersByIdsMock,
-	replaceProjectMembers: replaceProjectMembersMock
+	updateProjectSortOrder: updateProjectSortOrderMock
 }));
 
 import {
 	createProjectUseCase,
 	deleteProjectUseCase,
-	listProjectMembersUseCase,
 	listProjectSummariesUseCase,
 	listProjectsUseCase,
 	ProjectModelValidationError,
 	ProjectOptimisticLockError,
 	reorderProjectsUseCase,
-	setProjectMembersUseCase,
 	updateProjectUseCase
 } from './usecases';
 
@@ -107,40 +96,6 @@ describe('projects usecases', () => {
 
 		await expect(listProjectSummariesUseCase()).resolves.toEqual(rows);
 		expect(listProjectsWithTaskCountMock).toHaveBeenCalledTimes(1);
-	});
-
-	it('listProjectMembersUseCase should return null when project is missing', async () => {
-		findProjectByIdMock.mockResolvedValueOnce(null);
-
-		await expect(listProjectMembersUseCase('project-missing')).resolves.toBeNull();
-		expect(listProjectMembersMock).not.toHaveBeenCalled();
-	});
-
-	it('listProjectMembersUseCase should return members in project', async () => {
-		findProjectByIdMock.mockResolvedValueOnce({
-			id: 'project-1',
-			name: 'A',
-			sortOrder: 0,
-			updatedAt: new Date('2026-02-19T00:00:00.000Z')
-		});
-		listProjectMembersMock.mockResolvedValueOnce([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-19T00:00:00.000Z')
-			}
-		]);
-
-		await expect(listProjectMembersUseCase('project-1')).resolves.toEqual([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-19T00:00:00.000Z')
-			}
-		]);
-		expect(listProjectMembersMock).toHaveBeenCalledWith('project-1');
 	});
 
 	it('createProjectUseCase should create project with generated id and next sortOrder', async () => {
@@ -358,90 +313,6 @@ describe('projects usecases', () => {
 			{ id: 'project-2', name: 'B', sortOrder: 0, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
 			{ id: 'project-1', name: 'A', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') },
 			{ id: 'project-3', name: 'C', sortOrder: 2, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
-		]);
-	});
-
-	it('setProjectMembersUseCase should return null when project is missing', async () => {
-		findProjectByIdMock.mockResolvedValueOnce(null);
-
-		await expect(
-			setProjectMembersUseCase('project-missing', { userIds: ['user-1'] })
-		).resolves.toBeNull();
-		expect(replaceProjectMembersMock).not.toHaveBeenCalled();
-	});
-
-	it('setProjectMembersUseCase should reject unknown or archived users', async () => {
-		findProjectByIdMock.mockResolvedValueOnce({
-			id: 'project-1',
-			name: 'A',
-			sortOrder: 0,
-			updatedAt: new Date('2026-02-19T00:00:00.000Z')
-		});
-		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
-
-		await expect(
-			setProjectMembersUseCase('project-1', { userIds: ['user-1'] })
-		).rejects.toBeInstanceOf(ProjectModelValidationError);
-		expect(replaceProjectMembersMock).not.toHaveBeenCalled();
-	});
-
-	it('setProjectMembersUseCase should allow removing members even when past task assignments exist', async () => {
-		findProjectByIdMock.mockResolvedValueOnce({
-			id: 'project-1',
-			name: 'A',
-			sortOrder: 0,
-			updatedAt: new Date('2026-02-19T00:00:00.000Z')
-		});
-		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
-		listProjectMembersMock.mockResolvedValueOnce([]);
-
-		await expect(setProjectMembersUseCase('project-1', { userIds: [] })).resolves.toEqual([]);
-		expect(replaceProjectMembersMock).toHaveBeenCalledWith('project-1', [], txMock);
-	});
-
-	it('setProjectMembersUseCase should replace members and return updated rows', async () => {
-		findProjectByIdMock.mockResolvedValueOnce({
-			id: 'project-1',
-			name: 'A',
-			sortOrder: 0,
-			updatedAt: new Date('2026-02-19T00:00:00.000Z')
-		});
-		countActiveUsersByIdsMock.mockResolvedValueOnce(2);
-		listProjectMembersMock.mockResolvedValueOnce([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-19T00:00:00.000Z')
-			},
-			{
-				id: 'user-2',
-				name: '佐藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-19T00:00:00.000Z')
-			}
-		]);
-
-		const actual = await setProjectMembersUseCase('project-1', { userIds: ['user-1', 'user-2'] });
-
-		expect(replaceProjectMembersMock).toHaveBeenCalledWith(
-			'project-1',
-			['user-1', 'user-2'],
-			txMock
-		);
-		expect(actual).toEqual([
-			{
-				id: 'user-1',
-				name: '伊藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-19T00:00:00.000Z')
-			},
-			{
-				id: 'user-2',
-				name: '佐藤',
-				isArchived: false,
-				updatedAt: new Date('2026-02-19T00:00:00.000Z')
-			}
 		]);
 	});
 });

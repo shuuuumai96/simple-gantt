@@ -3,7 +3,9 @@
 	import ActionFeedbackBanner from '$lib/components/gantt/ActionFeedbackBanner.svelte';
 	import GanttTimelinePane from '$lib/components/gantt/GanttTimelinePane.svelte';
 	import GanttToolbar from '$lib/components/gantt/GanttToolbar.svelte';
+	import MembersModal from '$lib/components/gantt/MembersModal.svelte';
 	import PendingImportAlert from '$lib/components/gantt/PendingImportAlert.svelte';
+	import ProjectsModal from '$lib/components/gantt/ProjectsModal.svelte';
 	import TaskFiltersBar from '$lib/components/gantt/TaskFiltersBar.svelte';
 	import TaskListPane from '$lib/components/gantt/TaskListPane.svelte';
 	import TaskModal from '$lib/components/gantt/TaskModal.svelte';
@@ -60,7 +62,6 @@
 	let tasks = $state<Task[]>([]);
 	let projects = $state<Project[]>([]);
 	let users = $state<User[]>([]);
-	let projectMembers = $state<User[]>([]);
 	let selectedProjectId = $state('');
 	let selectedTaskId = $state<string | null>(null);
 	let zoom = $state<ZoomLevel>('day');
@@ -68,6 +69,8 @@
 	let actionSuccess = $state('');
 
 	let isModalOpen = $state(false);
+	let isMembersModalOpen = $state(false);
+	let isProjectsModalOpen = $state(false);
 	let modalMode = $state<ModalMode>('create');
 	let taskForm = $state<TaskFormInput>({ ...EMPTY_TASK_FORM });
 	let editingTaskId = $state<string | null>(null);
@@ -110,13 +113,14 @@
 	});
 	const taskById = $derived.by(() => indexTasksById(orderedTasks));
 	const assigneeNamesByTaskId = $derived.by(() => buildAssigneeNamesByTaskId(orderedTasks, users));
+	const activeUsers = $derived.by(() => users.filter((user) => !user.isArchived));
 	const filterableUsers = $derived.by(() => {
-		const memberIds = new Set(projectMembers.map((member) => member.id));
+		const activeUserIds = new Set(activeUsers.map((user) => user.id));
 		const assignedUserIds = new Set(orderedTasks.flatMap((task) => task.assigneeIds));
 		const extraUsers = users.filter(
-			(user) => !memberIds.has(user.id) && assignedUserIds.has(user.id)
+			(user) => !activeUserIds.has(user.id) && assignedUserIds.has(user.id)
 		);
-		return [...projectMembers, ...extraUsers];
+		return [...activeUsers, ...extraUsers];
 	});
 
 	const taskListPaneWidth = $derived(listColumnWidths.reduce((total, width) => total + width, 0));
@@ -131,7 +135,7 @@
 			defaultSyncPollIntervalMs: DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS,
 			getSyncState: () => ({
 				selectedProjectId,
-				isSubmitting: isSubmitting || isModalOpen,
+				isSubmitting: isSubmitting || isModalOpen || isMembersModalOpen || isProjectsModalOpen,
 				isInitialized: isInitialLoadCompleted
 			}),
 			onTaskFiltersRestored: (filters) => (taskFilters = { ...filters }),
@@ -145,7 +149,6 @@
 			},
 			onProjects: (nextProjects) => (projects = nextProjects),
 			onUsers: (nextUsers) => (users = nextUsers),
-			onProjectMembers: (nextMembers) => (projectMembers = nextMembers),
 			onSyncError: (message) => (actionError = message),
 			onInitializeSuccess: (projectId) => {
 				selectedProjectId = projectId;
@@ -167,7 +170,7 @@
 				selectedTaskId,
 				isListColumnAuto,
 				orderedTasks,
-				projectMembers,
+				users,
 				filterableUsers,
 				taskFilters,
 				hasActiveFilters,
@@ -212,6 +215,27 @@
 		scrollToTodayRequest += 1;
 	}
 
+	async function handleMembersChanged(): Promise<void> {
+		await tasksStore.loadUsers();
+	}
+
+	async function handleProjectsChanged(options?: { selectProjectId?: string }): Promise<void> {
+		const loadedProjects = await tasksStore.loadProjects();
+		if (options?.selectProjectId) {
+			await changeProject(options.selectProjectId);
+			return;
+		}
+		if (loadedProjects.length === 0) {
+			selectedProjectId = '';
+			selectedTaskId = null;
+			tasks = [];
+			return;
+		}
+		if (!loadedProjects.some((project) => project.id === selectedProjectId)) {
+			await changeProject(loadedProjects[0].id);
+		}
+	}
+
 	const {
 		setZoom,
 		resetFilters,
@@ -228,7 +252,7 @@
 			read: () => ({
 				assigneeNamesByTaskId,
 				orderedTasks,
-				projectMembers,
+				users,
 				taskDatePreviews,
 				taskById
 			}),
@@ -247,6 +271,7 @@
 		importTasks,
 		cancelPendingImport,
 		createMissingUsersAndContinue,
+		createAssigneeInModal,
 		reorderTasks,
 		openCreateModal,
 		openEditModal,
@@ -267,7 +292,6 @@
 				orderedTasks,
 				pendingImportRows,
 				pendingMissingAssigneeNames,
-				projectMembers,
 				selectedProjectId,
 				selectedProjectName: selectedProject?.name ?? selectedProjectId,
 				selectedTask,
@@ -302,7 +326,6 @@
 		deps: {
 			store: tasksStore,
 			createUser: (input) => tasksRepo.createUser(input),
-			setProjectMembers: (projectId, userIds) => tasksRepo.setProjectMembers(projectId, userIds),
 			isBrowser: () => typeof window !== 'undefined',
 			confirmDelete: (taskTitle) => window.confirm(`"${taskTitle}" を削除します。よろしいですか？`),
 			emptyTaskForm: EMPTY_TASK_FORM
@@ -316,10 +339,13 @@
 			{zoom}
 			{projects}
 			{selectedProjectId}
+			activeUserCount={activeUsers.length}
 			{isListColumnAuto}
 			hasSelectedTask={Boolean(selectedTask)}
 			hasUndoableChange={lastUndoAction !== null}
 			onProjectChange={(projectId) => void changeProject(projectId)}
+			onOpenProjects={() => (isProjectsModalOpen = true)}
+			onOpenMembers={() => (isMembersModalOpen = true)}
 			onCreate={openCreateModal}
 			onEdit={() => openEditModal()}
 			onDelete={deleteSelectedTask}
@@ -411,8 +437,7 @@
 		startDate={taskForm.startDate}
 		endDate={taskForm.endDate}
 		progress={taskForm.progress}
-		users={projectMembers}
-		allUsers={users}
+		{users}
 		tasks={orderedTasks}
 		currentTaskId={editingTaskId}
 		assigneeIds={taskForm.assigneeIds}
@@ -427,6 +452,19 @@
 		onEndDateChange={(value) => (taskForm.endDate = value)}
 		onProgressChange={(value) => (taskForm.progress = value)}
 		onToggleAssignee={toggleFormAssignee}
+		onCreateUser={createAssigneeInModal}
 		onTogglePredecessor={toggleFormPredecessor}
+	/>
+
+	<MembersModal
+		open={isMembersModalOpen}
+		onClose={() => (isMembersModalOpen = false)}
+		onChanged={handleMembersChanged}
+	/>
+
+	<ProjectsModal
+		open={isProjectsModalOpen}
+		onClose={() => (isProjectsModalOpen = false)}
+		onChanged={handleProjectsChanged}
 	/>
 </div>

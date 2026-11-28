@@ -9,7 +9,7 @@ import type { Prisma as PrismaType } from '../../generated/prisma/client';
 import { prisma } from '../../platform/prisma';
 import {
 	bumpTaskVersions,
-	countProjectMembersByUserIds,
+	countActiveUsersByIds,
 	createTaskAssignees,
 	createTaskPredecessors,
 	createTaskRecord,
@@ -87,7 +87,7 @@ export async function createTaskUseCase(
 ): Promise<TaskWithAssignees> {
 	return prisma.$transaction(async (tx) => {
 		await assertProjectExists(projectId, tx);
-		await assertAssigneesBelongToProject(projectId, payload.assigneeIds, tx);
+		await assertActiveAssignees(payload.assigneeIds, tx);
 
 		const predecessorTaskIds = [...new Set(payload.predecessorTaskIds)];
 		if (predecessorTaskIds.length > 0) {
@@ -188,7 +188,7 @@ export async function updateTaskUseCase(
 		if (payload.assigneeIds !== undefined) {
 			const existingAssigneeSet = new Set(existingAssigneeIds);
 			const addedAssigneeIds = nextAssigneeIds.filter((userId) => !existingAssigneeSet.has(userId));
-			await assertAssigneesBelongToProject(projectId, addedAssigneeIds, tx);
+			await assertActiveAssignees(addedAssigneeIds, tx);
 		}
 
 		if (nextPredecessorIds.includes(taskId)) {
@@ -320,7 +320,7 @@ export async function importTasksUseCase(
 			};
 		});
 
-		await assertAssigneesBelongToProject(projectId, [...addedAssigneeIdsToVerify], tx);
+		await assertActiveAssignees([...addedAssigneeIdsToVerify], tx);
 
 		for (const operation of operations) {
 			const resolvedIds: string[] = [];
@@ -757,20 +757,18 @@ function isSameIdList(left: string[], right: string[]): boolean {
 }
 
 /**
- * 新規割り当て userId が有効なプロジェクト参加メンバーであることを検証する。
+ * 新規割り当て userId がアーカイブされていない有効な user であることを検証する。
  */
-async function assertAssigneesBelongToProject(
-	projectId: string,
-	userIds: string[],
-	db: DbClient = prisma
-): Promise<void> {
+async function assertActiveAssignees(userIds: string[], db: DbClient = prisma): Promise<void> {
 	if (userIds.length === 0) {
 		return;
 	}
 
-	const count = await countProjectMembersByUserIds(projectId, userIds, db);
+	const count = await countActiveUsersByIds(userIds, db);
 	if (count !== userIds.length) {
-		throw new TaskModelValidationError('assigneeIds にプロジェクト未参加の user が含まれます。');
+		throw new TaskModelValidationError(
+			'assigneeIds に存在しない、またはアーカイブ済みの user が含まれます。'
+		);
 	}
 }
 

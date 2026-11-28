@@ -20,7 +20,7 @@ export type GanttPageEffectsSnapshot = {
 	selectedTaskId: string | null;
 	isListColumnAuto: boolean;
 	orderedTasks: Task[];
-	projectMembers: User[];
+	users: User[];
 	filterableUsers?: User[];
 	taskFilters: TaskFilters;
 	hasActiveFilters: boolean;
@@ -91,9 +91,7 @@ export function createGanttPageEffects(params: {
 			if (!snapshot.isListColumnAuto) {
 				return;
 			}
-			state.setListColumnWidths(
-				computeAutoColumnWidths(snapshot.orderedTasks, snapshot.projectMembers)
-			);
+			state.setListColumnWidths(computeAutoColumnWidths(snapshot.orderedTasks, snapshot.users));
 		},
 
 		persistTaskFilters(): void {
@@ -123,7 +121,7 @@ export function createGanttPageEffects(params: {
 			if (!assigneeId || assigneeId === UNASSIGNED_ASSIGNEE) {
 				return;
 			}
-			const allowedUsers = snapshot.filterableUsers ?? snapshot.projectMembers;
+			const allowedUsers = snapshot.filterableUsers ?? snapshot.users;
 			if (!allowedUsers.some((user) => user.id === assigneeId)) {
 				state.setTaskFilters({
 					...snapshot.taskFilters,

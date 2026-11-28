@@ -27,7 +27,6 @@ async function main(): Promise<void> {
 
 	await prisma.taskDependency.deleteMany();
 	await prisma.taskAssignee.deleteMany();
-	await prisma.projectMember.deleteMany();
 	await prisma.task.deleteMany();
 	await prisma.project.deleteMany();
 	await prisma.user.deleteMany();
@@ -45,16 +44,6 @@ async function main(): Promise<void> {
 			{ id: 'user-sato', name: '佐藤', isArchived: false },
 			{ id: 'user-yamada', name: '山田', isArchived: false },
 			{ id: 'user-suzuki', name: '鈴木', isArchived: false }
-		]
-	});
-
-	await prisma.projectMember.createMany({
-		data: [
-			{ projectId: 'project-default', userId: 'user-ito' },
-			{ projectId: 'project-default', userId: 'user-sato' },
-			{ projectId: 'project-default', userId: 'user-yamada' },
-			{ projectId: 'project-mobile', userId: 'user-yamada' },
-			{ projectId: 'project-mobile', userId: 'user-suzuki' }
 		]
 	});
 

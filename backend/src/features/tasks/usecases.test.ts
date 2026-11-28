@@ -4,7 +4,7 @@ const {
 	txMock,
 	prismaMock,
 	bumpTaskVersionsMock,
-	countProjectMembersByUserIdsMock,
+	countActiveUsersByIdsMock,
 	createTaskAssigneesMock,
 	createTaskPredecessorsMock,
 	createTaskRecordMock,
@@ -31,7 +31,7 @@ const {
 			$transaction: vi.fn()
 		},
 		bumpTaskVersionsMock: vi.fn(),
-		countProjectMembersByUserIdsMock: vi.fn(),
+		countActiveUsersByIdsMock: vi.fn(),
 		createTaskAssigneesMock: vi.fn(),
 		createTaskPredecessorsMock: vi.fn(),
 		createTaskRecordMock: vi.fn(),
@@ -59,7 +59,7 @@ vi.mock('../../platform/prisma', () => ({
 
 vi.mock('./repository', () => ({
 	bumpTaskVersions: bumpTaskVersionsMock,
-	countProjectMembersByUserIds: countProjectMembersByUserIdsMock,
+	countActiveUsersByIds: countActiveUsersByIdsMock,
 	createTaskAssignees: createTaskAssigneesMock,
 	createTaskPredecessors: createTaskPredecessorsMock,
 	createTaskRecord: createTaskRecordMock,
@@ -155,7 +155,7 @@ describe('tasks usecases', () => {
 			.spyOn(globalThis.crypto, 'randomUUID')
 			.mockReturnValueOnce('task-uuid' as ReturnType<typeof crypto.randomUUID>);
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(1);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(1);
 		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
 			{ id: 'task-a', startDate: '2026-02-15', endDate: '2026-02-18', predecessors: [] },
 			{ id: 'task-b', startDate: '2026-02-17', endDate: '2026-02-19', predecessors: [] }
@@ -232,7 +232,7 @@ describe('tasks usecases', () => {
 
 	it('createTaskUseCase should reject assignee outside project members', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(0);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
 
 		await expect(
 			createTaskUseCase('project-1', {
@@ -303,7 +303,7 @@ describe('tasks usecases', () => {
 		});
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(existing);
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(1);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(1);
 		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
 			{ id: 'task-1', startDate: '2026-02-20', endDate: '2026-02-21', predecessors: [] }
 		]);
@@ -316,11 +316,7 @@ describe('tasks usecases', () => {
 			version: 1
 		});
 
-		expect(countProjectMembersByUserIdsMock).toHaveBeenCalledWith(
-			'project-1',
-			['user-active-member'],
-			txMock
-		);
+		expect(countActiveUsersByIdsMock).toHaveBeenCalledWith(['user-active-member'], txMock);
 		expect(actual).toEqual(updated);
 	});
 
@@ -392,7 +388,7 @@ describe('tasks usecases', () => {
 		});
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(existing);
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(1);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(1);
 		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
 			{ id: 'task-0', startDate: '2026-02-15', endDate: '2026-02-19', predecessors: [] },
 			{ id: 'task-1', startDate: '2026-02-20', endDate: '2026-02-21', predecessors: [] }
@@ -454,7 +450,7 @@ describe('tasks usecases', () => {
 		listTasksByProjectIdMock
 			.mockResolvedValueOnce([existingPred, existingDownstream])
 			.mockResolvedValueOnce(resultingTasks);
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(1);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(1);
 		nextTaskSortOrderMock.mockResolvedValueOnce(2);
 
 		const actual = await importTasksUseCase('project-1', [
@@ -480,11 +476,7 @@ describe('tasks usecases', () => {
 			}
 		]);
 
-		expect(countProjectMembersByUserIdsMock).toHaveBeenCalledWith(
-			'project-1',
-			['user-active'],
-			txMock
-		);
+		expect(countActiveUsersByIdsMock).toHaveBeenCalledWith(['user-active'], txMock);
 		expect(updateTaskForImportMock).toHaveBeenCalledWith(
 			{
 				taskId: 'task-existing-1',

@@ -27,9 +27,6 @@ type LifecycleParams = {
 	onUsers: (
 		users: Array<{ id: string; name: string; isArchived: boolean; updatedAt: string }>
 	) => void;
-	onProjectMembers: (
-		users: Array<{ id: string; name: string; isArchived: boolean; updatedAt: string }>
-	) => void;
 	onSyncError: (message: string) => void;
 	onInitializeSuccess: (projectId: string) => void;
 	onInitializeError: (message: string) => void;
@@ -71,6 +68,7 @@ const harness = vi.hoisted(() => {
 		importTasks: vi.fn(async () => undefined),
 		cancelPendingImport: vi.fn(),
 		createMissingUsersAndContinue: vi.fn(async () => undefined),
+		createAssigneeInModal: vi.fn(async () => undefined),
 		reorderTasks: vi.fn(async () => undefined),
 		openCreateModal: vi.fn(),
 		openEditModal: vi.fn(() => undefined),
@@ -189,7 +187,6 @@ function seedPageState(): void {
 	}
 	harness.lifecycleParams.onProjects([projectFixture()]);
 	harness.lifecycleParams.onUsers([userFixture()]);
-	harness.lifecycleParams.onProjectMembers([userFixture()]);
 	harness.lifecycleParams.onTasks([
 		taskFixture(),
 		taskFixture({

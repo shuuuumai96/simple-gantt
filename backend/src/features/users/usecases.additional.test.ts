@@ -4,7 +4,6 @@ const {
 	txMock,
 	prismaMock,
 	createUserRecordMock,
-	deleteProjectMembershipsByUserIdMock,
 	findUserByIdMock,
 	findUserUpdatedAtByIdMock,
 	listUsersMock,
@@ -19,7 +18,6 @@ const {
 			$transaction: vi.fn()
 		},
 		createUserRecordMock: vi.fn(),
-		deleteProjectMembershipsByUserIdMock: vi.fn(),
 		findUserByIdMock: vi.fn(),
 		findUserUpdatedAtByIdMock: vi.fn(),
 		listUsersMock: vi.fn(),
@@ -35,7 +33,6 @@ vi.mock('../../platform/prisma', () => ({
 
 vi.mock('./repository', () => ({
 	createUserRecord: createUserRecordMock,
-	deleteProjectMembershipsByUserId: deleteProjectMembershipsByUserIdMock,
 	findUserById: findUserByIdMock,
 	findUserUpdatedAtById: findUserUpdatedAtByIdMock,
 	listUsers: listUsersMock,

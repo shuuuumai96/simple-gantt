@@ -18,9 +18,6 @@ describe('/settings/+page.svelte', () => {
 		await expect
 			.element(page.getByRole('combobox', { name: 'ガント画面の同期間隔' }))
 			.toBeInTheDocument();
-		await expect
-			.element(page.getByRole('combobox', { name: '管理画面の同期間隔' }))
-			.toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: '保存' })).toBeInTheDocument();
 	});
 
@@ -28,7 +25,6 @@ describe('/settings/+page.svelte', () => {
 		render(Page);
 
 		await page.getByRole('combobox', { name: 'ガント画面の同期間隔' }).selectOptions('off');
-		await page.getByRole('combobox', { name: '管理画面の同期間隔' }).selectOptions('30000');
 		await page.getByRole('button', { name: '保存' }).click();
 
 		await expect
@@ -37,8 +33,7 @@ describe('/settings/+page.svelte', () => {
 		const raw = localStorage.getItem(POLLING_SETTINGS_STORAGE_KEY);
 		expect(raw).not.toBeNull();
 		expect(JSON.parse(raw ?? '{}')).toEqual({
-			ganttIntervalMs: null,
-			adminIntervalMs: 30000
+			ganttIntervalMs: null
 		});
 	});
 
@@ -46,8 +41,7 @@ describe('/settings/+page.svelte', () => {
 		localStorage.setItem(
 			POLLING_SETTINGS_STORAGE_KEY,
 			JSON.stringify({
-				ganttIntervalMs: null,
-				adminIntervalMs: 30000
+				ganttIntervalMs: null
 			})
 		);
 
@@ -56,9 +50,6 @@ describe('/settings/+page.svelte', () => {
 		await expect
 			.element(page.getByRole('combobox', { name: 'ガント画面の同期間隔' }))
 			.toHaveValue('off');
-		await expect
-			.element(page.getByRole('combobox', { name: '管理画面の同期間隔' }))
-			.toHaveValue('30000');
 		await expect.element(page.getByRole('button', { name: '既定値に戻す' })).toBeEnabled();
 
 		await page.getByRole('button', { name: '既定値に戻す' }).click();

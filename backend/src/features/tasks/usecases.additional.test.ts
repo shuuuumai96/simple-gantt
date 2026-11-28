@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
 	bumpTaskVersionsMock,
-	countProjectMembersByUserIdsMock,
+	countActiveUsersByIdsMock,
 	createTaskAssigneesMock,
 	createTaskPredecessorsMock,
 	createTaskRecordMock,
@@ -24,7 +24,7 @@ const {
 	updateTaskWhereVersionMock
 } = vi.hoisted(() => ({
 	bumpTaskVersionsMock: vi.fn(),
-	countProjectMembersByUserIdsMock: vi.fn(),
+	countActiveUsersByIdsMock: vi.fn(),
 	createTaskAssigneesMock: vi.fn(),
 	createTaskPredecessorsMock: vi.fn(),
 	createTaskRecordMock: vi.fn(),
@@ -54,7 +54,7 @@ vi.mock('../../platform/prisma', () => ({
 
 vi.mock('./repository', () => ({
 	bumpTaskVersions: bumpTaskVersionsMock,
-	countProjectMembersByUserIds: countProjectMembersByUserIdsMock,
+	countActiveUsersByIds: countActiveUsersByIdsMock,
 	createTaskAssignees: createTaskAssigneesMock,
 	createTaskPredecessors: createTaskPredecessorsMock,
 	createTaskRecord: createTaskRecordMock,
@@ -220,7 +220,7 @@ describe('tasks usecases additional coverage', () => {
 	it('updateTaskUseCase should reject new assignees outside the project', async () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
-		countProjectMembersByUserIdsMock.mockResolvedValueOnce(0);
+		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
 
 		await expect(
 			updateTaskUseCase('project-1', 'task-1', {

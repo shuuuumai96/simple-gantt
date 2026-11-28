@@ -150,14 +150,3 @@ export async function findUserUpdatedAtById(
 	});
 	return latest?.updatedAt ?? null;
 }
-
-export async function deleteProjectMembershipsByUserId(
-	userId: string,
-	db: DbClient = prisma
-): Promise<void> {
-	await db.projectMember.deleteMany({
-		where: {
-			userId
-		}
-	});
-}

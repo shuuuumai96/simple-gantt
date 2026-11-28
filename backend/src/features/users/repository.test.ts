@@ -8,9 +8,6 @@ const { prismaMock } = vi.hoisted(() => ({
 			findUnique: vi.fn(),
 			updateMany: vi.fn(),
 			update: vi.fn()
-		},
-		projectMember: {
-			deleteMany: vi.fn()
 		}
 	}
 }));
@@ -21,7 +18,6 @@ vi.mock('../../platform/prisma', () => ({
 
 import {
 	createUserRecord,
-	deleteProjectMembershipsByUserId,
 	findUserById,
 	findUserUpdatedAtById,
 	listUsers,
@@ -233,15 +229,5 @@ describe('users repository', () => {
 			new Date('2026-02-20T00:00:00.000Z')
 		);
 		await expect(findUserUpdatedAtById('user-2')).resolves.toBeNull();
-	});
-
-	it('deleteProjectMembershipsByUserId should delete project memberships by userId', async () => {
-		await deleteProjectMembershipsByUserId('user-1');
-
-		expect(prismaMock.projectMember.deleteMany).toHaveBeenCalledWith({
-			where: {
-				userId: 'user-1'
-			}
-		});
 	});
 });

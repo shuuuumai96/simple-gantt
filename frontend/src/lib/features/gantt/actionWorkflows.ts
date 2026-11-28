@@ -238,8 +238,7 @@ export async function runSubmitTaskWorkflow(params: {
 export async function runPrepareTaskImportWorkflow(params: {
 	projectId: string;
 	file: File;
-	projectMembers: readonly User[];
-	allUsers?: readonly User[];
+	users: readonly User[];
 	existingTasks?: readonly Task[];
 	existingTaskIds: ReadonlySet<string>;
 }): Promise<PrepareTaskImportWorkflowResult> {
@@ -255,8 +254,8 @@ export async function runPrepareTaskImportWorkflow(params: {
 		const rows = await parseTaskImportFile(params.file);
 		const plan = planTaskImport({
 			rows,
-			users: params.projectMembers,
-			allUsers: params.allUsers,
+			users: params.users,
+			allUsers: params.users,
 			existingTasks: params.existingTasks,
 			existingTaskIds: params.existingTaskIds,
 			allowMissingAssignees: true
@@ -466,9 +465,9 @@ export async function runDeleteSelectedTaskWorkflow(params: {
 }
 
 /**
- * 不足担当者の作成とメンバー反映を行い、取込計画を再構築します。
+ * 不足担当者の作成を行い、取込計画を再構築します。
  *
- * 担当者作成・メンバー更新・再計画という複合処理を 1 つのワークフローに集約し、
+ * 担当者作成と再計画という複合処理を 1 つのワークフローに集約し、
  * ルート側の状態遷移を単純化するために定義しています。
  */
 export async function runResolveMissingAssigneesWorkflow(params: {
@@ -476,11 +475,9 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 	rows: readonly TaskImportRow[] | null;
 	missingAssigneeNames: readonly string[];
 	users: readonly User[];
-	projectMembers: readonly User[];
 	existingTasks?: readonly Task[];
 	existingTaskIds: ReadonlySet<string>;
 	createUser: (input: CreateUserInput) => Promise<User>;
-	setProjectMembers: (projectId: string, userIds: string[]) => Promise<User[]>;
 	reloadProject: (projectId: string) => Promise<unknown>;
 }): Promise<ResolveMissingAssigneesWorkflowResult> {
 	const rows = params.rows;
@@ -502,7 +499,6 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 		const existingUserByName = new Map(
 			params.users.map((user) => [user.name.trim(), user] as const)
 		);
-		const knownUsersToAdd: User[] = [];
 		const namesToCreate: string[] = [];
 		for (const name of uniqueMissingNames) {
 			const existingUser = existingUserByName.get(name);
@@ -512,7 +508,6 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 						`アーカイブ済みのユーザー "${name}" は担当者に設定できません。`
 					);
 				}
-				knownUsersToAdd.push(existingUser);
 			} else {
 				namesToCreate.push(name);
 			}
@@ -532,25 +527,13 @@ export async function runResolveMissingAssigneesWorkflow(params: {
 				};
 			}
 			createdUsers = createResult.createdUsers;
-		}
-
-		const usersToAddAsMembers = mergeUsersById(knownUsersToAdd, createdUsers);
-		if (usersToAddAsMembers.length > 0) {
-			const nextProjectMemberIds = [
-				...new Set([
-					...params.projectMembers.map((member) => member.id),
-					...usersToAddAsMembers.map((member) => member.id)
-				])
-			];
-			await params.setProjectMembers(params.projectId, nextProjectMemberIds);
 			await params.reloadProject(params.projectId);
 		}
 
-		const projectUsersForPlan = mergeUsersById(params.projectMembers, usersToAddAsMembers);
 		const allUsersForPlan = mergeUsersById(params.users, createdUsers);
 		const plan = planTaskImport({
 			rows,
-			users: projectUsersForPlan,
+			users: allUsersForPlan,
 			allUsers: allUsersForPlan,
 			existingTasks: params.existingTasks,
 			existingTaskIds: params.existingTaskIds,

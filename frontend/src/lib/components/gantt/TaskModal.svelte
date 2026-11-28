@@ -12,7 +12,6 @@
 		endDate: string;
 		progress: number;
 		users: readonly User[];
-		allUsers?: readonly User[];
 		tasks: readonly Task[];
 		currentTaskId: string | null;
 		assigneeIds: string[];
@@ -27,6 +26,7 @@
 		onEndDateChange: (value: string) => void;
 		onProgressChange: (value: number) => void;
 		onToggleAssignee: (userId: string) => void;
+		onCreateUser?: (name: string) => Promise<void>;
 		onTogglePredecessor: (taskId: string) => void;
 	};
 
@@ -39,7 +39,6 @@
 		endDate,
 		progress,
 		users,
-		allUsers,
 		tasks,
 		currentTaskId,
 		assigneeIds,
@@ -54,21 +53,45 @@
 		onEndDateChange,
 		onProgressChange,
 		onToggleAssignee,
+		onCreateUser,
 		onTogglePredecessor
 	}: Props = $props();
 
+	let newAssigneeName = $state('');
+	let isCreatingUser = $state(false);
+
+	$effect(() => {
+		if (!open) {
+			newAssigneeName = '';
+			isCreatingUser = false;
+		}
+	});
+
+	async function handleCreateAssignee(): Promise<void> {
+		const trimmed = newAssigneeName.trim();
+		if (!trimmed || !onCreateUser || isCreatingUser) {
+			return;
+		}
+		isCreatingUser = true;
+		try {
+			await onCreateUser(trimmed);
+			newAssigneeName = '';
+		} finally {
+			isCreatingUser = false;
+		}
+	}
+
 	const assigneeOptions = $derived.by(() => {
-		const activeMembers = users.filter((user: User) => !user.isArchived);
-		const activeMemberIds = new Set(activeMembers.map((user: User) => user.id));
-		const fallbackPool = allUsers ?? users;
-		const retainedUsers = fallbackPool.filter(
-			(user: User) => assigneeIds.includes(user.id) && !activeMemberIds.has(user.id)
+		const activeUsers = users.filter((user: User) => !user.isArchived);
+		const activeUserIds = new Set(activeUsers.map((user: User) => user.id));
+		const retainedUsers = users.filter(
+			(user: User) => assigneeIds.includes(user.id) && !activeUserIds.has(user.id)
 		);
 		return [
-			...activeMembers.map((user: User) => ({ user, suffix: '' })),
+			...activeUsers.map((user: User) => ({ user, suffix: '' })),
 			...retainedUsers.map((user: User) => ({
 				user,
-				suffix: user.isArchived ? ' (アーカイブ済み)' : ' (メンバー外)'
+				suffix: ' (アーカイブ済み)'
 			}))
 		];
 	});
@@ -241,20 +264,53 @@
 						{/if}
 					</div>
 					<div class="grid grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
-						{#each assigneeOptions as entry (entry.user.id)}
-							<label class="flex items-center gap-2 text-sm font-normal text-slate-700">
-								<input
-									type="checkbox"
-									name="taskAssigneeIds"
-									value={entry.user.id}
-									class="h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-500"
-									checked={assigneeIds.includes(entry.user.id)}
-									onchange={() => onToggleAssignee(entry.user.id)}
-								/>
-								<span class="truncate">{entry.user.name}{entry.suffix}</span>
-							</label>
-						{/each}
+						{#if assigneeOptions.length === 0}
+							<p class="col-span-2 text-xs font-normal text-slate-500">
+								メンバーがまだいません。下の欄から追加できます。
+							</p>
+						{:else}
+							{#each assigneeOptions as entry (entry.user.id)}
+								<label class="flex items-center gap-2 text-sm font-normal text-slate-700">
+									<input
+										type="checkbox"
+										name="taskAssigneeIds"
+										value={entry.user.id}
+										class="h-4 w-4 rounded border-slate-300 text-sky-700 focus:ring-sky-500"
+										checked={assigneeIds.includes(entry.user.id)}
+										onchange={() => onToggleAssignee(entry.user.id)}
+									/>
+									<span class="truncate">{entry.user.name}{entry.suffix}</span>
+								</label>
+							{/each}
+						{/if}
 					</div>
+					{#if onCreateUser}
+						<div class="mt-1 flex items-center gap-2">
+							<input
+								type="text"
+								name="quickCreateAssigneeName"
+								class="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
+								placeholder="新しい担当者名を追加"
+								value={newAssigneeName}
+								oninput={(event) =>
+									(newAssigneeName = (event.currentTarget as HTMLInputElement).value)}
+								onkeydown={(event) => {
+									if (event.key === 'Enter') {
+										event.preventDefault();
+										void handleCreateAssignee();
+									}
+								}}
+							/>
+							<button
+								type="button"
+								class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+								onclick={() => void handleCreateAssignee()}
+								disabled={newAssigneeName.trim().length === 0 || isCreatingUser || isSubmitting}
+							>
+								{isCreatingUser ? '追加中...' : '追加'}
+							</button>
+						</div>
+					{/if}
 				</div>
 
 				{#if error}

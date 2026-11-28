@@ -5,7 +5,7 @@ const { prismaMock } = vi.hoisted(() => ({
 		project: {
 			findUnique: vi.fn()
 		},
-		projectMember: {
+		user: {
 			count: vi.fn()
 		},
 		task: {
@@ -36,7 +36,7 @@ vi.mock('../../platform/prisma', () => ({
 
 import {
 	bumpTaskVersions,
-	countProjectMembersByUserIds,
+	countActiveUsersByIds,
 	createTaskAssignees,
 	createTaskPredecessors,
 	createTaskRecord,
@@ -245,23 +245,20 @@ describe('tasks repository', () => {
 		});
 	});
 
-	it('countProjectMembersByUserIds should count only non-archived project members', async () => {
-		prismaMock.projectMember.count.mockResolvedValueOnce(1);
+	it('countActiveUsersByIds should count only non-archived users', async () => {
+		prismaMock.user.count.mockResolvedValueOnce(1);
 
-		await expect(countProjectMembersByUserIds('project-1', ['user-1'])).resolves.toBe(1);
-		expect(prismaMock.projectMember.count).toHaveBeenCalledWith({
+		await expect(countActiveUsersByIds(['user-1'])).resolves.toBe(1);
+		expect(prismaMock.user.count).toHaveBeenCalledWith({
 			where: {
-				projectId: 'project-1',
-				userId: {
+				id: {
 					in: ['user-1']
 				},
-				user: {
-					isArchived: false
-				}
+				isArchived: false
 			}
 		});
 
-		await expect(countProjectMembersByUserIds('project-1', [])).resolves.toBe(0);
+		await expect(countActiveUsersByIds([])).resolves.toBe(0);
 	});
 
 	it('nextTaskSortOrder should return max sortOrder plus one', async () => {

@@ -9,8 +9,7 @@ const {
 	findUserByIdMock,
 	updateUserWhereUpdatedAtMock,
 	updateUserByIdMock,
-	findUserUpdatedAtByIdMock,
-	deleteProjectMembershipsByUserIdMock
+	findUserUpdatedAtByIdMock
 } = vi.hoisted(() => {
 	const txMock = { tx: true };
 	return {
@@ -24,8 +23,7 @@ const {
 		findUserByIdMock: vi.fn(),
 		updateUserWhereUpdatedAtMock: vi.fn(),
 		updateUserByIdMock: vi.fn(),
-		findUserUpdatedAtByIdMock: vi.fn(),
-		deleteProjectMembershipsByUserIdMock: vi.fn()
+		findUserUpdatedAtByIdMock: vi.fn()
 	};
 });
 
@@ -40,8 +38,7 @@ vi.mock('./repository', () => ({
 	findUserById: findUserByIdMock,
 	updateUserWhereUpdatedAt: updateUserWhereUpdatedAtMock,
 	updateUserById: updateUserByIdMock,
-	findUserUpdatedAtById: findUserUpdatedAtByIdMock,
-	deleteProjectMembershipsByUserId: deleteProjectMembershipsByUserIdMock
+	findUserUpdatedAtById: findUserUpdatedAtByIdMock
 }));
 
 import {
@@ -184,7 +181,7 @@ describe('users usecases', () => {
 		expect(updateUserByIdMock).not.toHaveBeenCalled();
 	});
 
-	it('updateUserUseCase should remove project memberships when archiving a user', async () => {
+	it('updateUserUseCase should archive a user', async () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
@@ -204,7 +201,6 @@ describe('users usecases', () => {
 			updatedAt: '2026-02-19T00:00:00.000Z'
 		});
 
-		expect(deleteProjectMembershipsByUserIdMock).toHaveBeenCalledWith('user-1', txMock);
 		expect(updateUserByIdMock).toHaveBeenCalledWith(
 			'user-1',
 			{ name: '伊藤', isArchived: true },
@@ -218,7 +214,7 @@ describe('users usecases', () => {
 		});
 	});
 
-	it('updateUserUseCase should allow restoring an archived user without deleting memberships', async () => {
+	it('updateUserUseCase should allow restoring an archived user', async () => {
 		findUserByIdMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
@@ -238,7 +234,6 @@ describe('users usecases', () => {
 			updatedAt: '2026-02-19T00:00:00.000Z'
 		});
 
-		expect(deleteProjectMembershipsByUserIdMock).not.toHaveBeenCalled();
 		expect(actual?.isArchived).toBe(false);
 	});
 });

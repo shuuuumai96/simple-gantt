@@ -16,21 +16,12 @@
 		'VITE_SYNC_POLL_INTERVAL_MS',
 		'PUBLIC_SYNC_POLL_INTERVAL_MS'
 	);
-	const DEFAULT_ADMIN_SYNC_POLL_INTERVAL_MS = resolvePollIntervalMs(
-		20_000,
-		'VITE_ADMIN_SYNC_POLL_INTERVAL_MS',
-		'PUBLIC_ADMIN_SYNC_POLL_INTERVAL_MS',
-		'VITE_SYNC_POLL_INTERVAL_MS',
-		'PUBLIC_SYNC_POLL_INTERVAL_MS'
-	);
-
 	const intervalOptions = POLLING_INTERVAL_OPTIONS.map((intervalMs) => ({
 		value: String(intervalMs),
 		label: `${intervalMs / 1_000} 秒`
 	}));
 
 	let ganttIntervalValue = $state(String(DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS));
-	let adminIntervalValue = $state(String(DEFAULT_ADMIN_SYNC_POLL_INTERVAL_MS));
 	let success = $state('');
 	let error = $state('');
 	let hasCustomSettings = $state(false);
@@ -62,12 +53,7 @@
 			settings.ganttIntervalMs,
 			DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS
 		);
-		adminIntervalValue = toSelectionValue(
-			settings.adminIntervalMs,
-			DEFAULT_ADMIN_SYNC_POLL_INTERVAL_MS
-		);
-		hasCustomSettings =
-			settings.ganttIntervalMs !== undefined || settings.adminIntervalMs !== undefined;
+		hasCustomSettings = settings.ganttIntervalMs !== undefined;
 	});
 
 	function save(): void {
@@ -75,7 +61,6 @@
 		success = '';
 
 		const nextGanttIntervalMs = toIntervalMs(ganttIntervalValue);
-		const nextAdminIntervalMs = toIntervalMs(adminIntervalValue);
 
 		if (
 			nextGanttIntervalMs !== null &&
@@ -86,19 +71,9 @@
 			error = 'ガント画面の同期間隔が不正です。';
 			return;
 		}
-		if (
-			nextAdminIntervalMs !== null &&
-			!POLLING_INTERVAL_OPTIONS.includes(
-				nextAdminIntervalMs as (typeof POLLING_INTERVAL_OPTIONS)[number]
-			)
-		) {
-			error = '管理画面の同期間隔が不正です。';
-			return;
-		}
 
 		savePollingSettings(localStorage, {
-			ganttIntervalMs: nextGanttIntervalMs as (typeof POLLING_INTERVAL_OPTIONS)[number] | null,
-			adminIntervalMs: nextAdminIntervalMs as (typeof POLLING_INTERVAL_OPTIONS)[number] | null
+			ganttIntervalMs: nextGanttIntervalMs as (typeof POLLING_INTERVAL_OPTIONS)[number] | null
 		});
 		hasCustomSettings = true;
 		success = '設定を保存しました。画面を開き直すと反映されます。';
@@ -107,7 +82,6 @@
 	function reset(): void {
 		clearPollingSettings(localStorage);
 		ganttIntervalValue = String(DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS);
-		adminIntervalValue = String(DEFAULT_ADMIN_SYNC_POLL_INTERVAL_MS);
 		hasCustomSettings = false;
 		error = '';
 		success = '既定値に戻しました。';
@@ -139,20 +113,6 @@
 						name="ganttPollingInterval"
 						class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-slate-400/35 transition outline-none focus:ring-2"
 						bind:value={ganttIntervalValue}
-					>
-						<option value="off">OFF</option>
-						{#each intervalOptions as option (option.value)}
-							<option value={option.value}>{option.label}</option>
-						{/each}
-					</select>
-				</label>
-
-				<label class="grid gap-1 text-sm font-semibold text-slate-700">
-					<span>管理画面の同期間隔</span>
-					<select
-						name="adminPollingInterval"
-						class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-slate-400/35 transition outline-none focus:ring-2"
-						bind:value={adminIntervalValue}
 					>
 						<option value="off">OFF</option>
 						{#each intervalOptions as option (option.value)}

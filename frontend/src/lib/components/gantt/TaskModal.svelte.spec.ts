@@ -63,7 +63,6 @@ function renderModal(
 		endDate: string;
 		progress: number;
 		users: readonly User[];
-		allUsers: readonly User[];
 		currentTaskId: string | null;
 		assigneeIds: string[];
 		predecessorTaskIds: string[];
@@ -77,6 +76,7 @@ function renderModal(
 		onEndDateChange: (value: string) => void;
 		onProgressChange: (value: number) => void;
 		onToggleAssignee: (userId: string) => void;
+		onCreateUser?: (name: string) => Promise<void>;
 		onTogglePredecessor: (taskId: string) => void;
 	}> = {}
 ) {
@@ -127,7 +127,7 @@ describe('TaskModal.svelte', () => {
 			updatedAt: '2026-03-01T00:00:00.000Z'
 		};
 		const view = renderModal({
-			allUsers: [...users, archivedUser],
+			users: [...users, archivedUser],
 			assigneeIds: ['user-1', 'user-archived'],
 			error: '保存に失敗しました。'
 		});
@@ -228,5 +228,34 @@ describe('TaskModal.svelte', () => {
 		expect(onToggleAssignee).toHaveBeenCalledWith('user-2');
 		expect(onSubmit).toHaveBeenCalledOnce();
 		expect(onClose).toHaveBeenCalledTimes(2);
+	});
+
+	it('should allow quick-creating a new assignee without submitting the task form', async () => {
+		const onSubmit = vi.fn((event: SubmitEvent) => event.preventDefault());
+		const onCreateUser = vi.fn().mockResolvedValue(undefined);
+		const view = renderModal({
+			onSubmit,
+			onCreateUser
+		});
+
+		const quickInput = view.container.querySelector('input[name="quickCreateAssigneeName"]');
+		const addButton = [...view.container.querySelectorAll('button')].find(
+			(button) => button.textContent?.trim() === '追加'
+		);
+		if (!(quickInput instanceof HTMLInputElement) || !(addButton instanceof HTMLButtonElement)) {
+			throw new Error('expected quick create controls');
+		}
+
+		quickInput.value = '田中';
+		quickInput.dispatchEvent(new Event('input', { bubbles: true }));
+		await vi.waitFor(() => {
+			expect(addButton.disabled).toBe(false);
+		});
+		addButton.click();
+
+		await vi.waitFor(() => {
+			expect(onCreateUser).toHaveBeenCalledWith('田中');
+		});
+		expect(onSubmit).not.toHaveBeenCalled();
 	});
 });

@@ -462,7 +462,7 @@ describe('actionWorkflows', () => {
 		const result = await runPrepareTaskImportWorkflow({
 			projectId: 'project-1',
 			file,
-			projectMembers: [userFixture()],
+			users: [userFixture()],
 			existingTaskIds: new Set<string>()
 		});
 
@@ -498,7 +498,7 @@ describe('actionWorkflows', () => {
 		const result = await runPrepareTaskImportWorkflow({
 			projectId: 'project-1',
 			file,
-			projectMembers: [userFixture()],
+			users: [userFixture()],
 			existingTaskIds: new Set<string>()
 		});
 
@@ -523,7 +523,7 @@ describe('actionWorkflows', () => {
 			runPrepareTaskImportWorkflow({
 				projectId: '',
 				file: csvFile(''),
-				projectMembers: [userFixture()],
+				users: [userFixture()],
 				existingTaskIds: new Set<string>()
 			})
 		).resolves.toEqual({
@@ -536,7 +536,7 @@ describe('actionWorkflows', () => {
 			runPrepareTaskImportWorkflow({
 				projectId: 'project-1',
 				file: csvFile('bad'),
-				projectMembers: [userFixture()],
+				users: [userFixture()],
 				existingTaskIds: new Set<string>()
 			})
 		).resolves.toEqual({
@@ -549,7 +549,7 @@ describe('actionWorkflows', () => {
 			runPrepareTaskImportWorkflow({
 				projectId: 'project-1',
 				file: brokenFile,
-				projectMembers: [userFixture()],
+				users: [userFixture()],
 				existingTaskIds: new Set<string>()
 			})
 		).resolves.toEqual({
@@ -565,17 +565,15 @@ describe('actionWorkflows', () => {
 			rows: null,
 			missingAssigneeNames: [],
 			users: [userFixture()],
-			projectMembers: [userFixture()],
 			existingTaskIds: new Set<string>(),
 			createUser: vi.fn(),
-			setProjectMembers: vi.fn(),
 			reloadProject: vi.fn()
 		});
 
 		expect(result).toEqual({ kind: 'noop' });
 	});
 
-	it('runResolveMissingAssigneesWorkflow should create users, update members, and return items', async () => {
+	it('runResolveMissingAssigneesWorkflow should create users and return items', async () => {
 		const rows = parseTaskImportCsv(
 			[
 				'タスクID,タイトル,開始日,終了日,進捗(%),担当者,先行タスクID,メモ',
@@ -589,7 +587,6 @@ describe('actionWorkflows', () => {
 				name: '田中'
 			})
 		);
-		const setProjectMembers = vi.fn().mockResolvedValue([]);
 		const reloadProject = vi.fn().mockResolvedValue([]);
 
 		const result = await runResolveMissingAssigneesWorkflow({
@@ -597,10 +594,8 @@ describe('actionWorkflows', () => {
 			rows,
 			missingAssigneeNames: ['田中'],
 			users: [userFixture()],
-			projectMembers: [userFixture()],
 			existingTaskIds: new Set<string>(),
 			createUser,
-			setProjectMembers,
 			reloadProject
 		});
 
@@ -610,7 +605,6 @@ describe('actionWorkflows', () => {
 		}
 		expect(result.createdUsersCount).toBe(1);
 		expect(result.items).toHaveLength(2);
-		expect(setProjectMembers).toHaveBeenCalledWith('project-1', ['user-1', 'user-2']);
 		expect(reloadProject).toHaveBeenCalledWith('project-1');
 	});
 
@@ -629,10 +623,8 @@ describe('actionWorkflows', () => {
 				rows,
 				missingAssigneeNames: ['田中'],
 				users: [knownUser],
-				projectMembers: [],
 				existingTaskIds: new Set<string>(),
 				createUser: vi.fn(),
-				setProjectMembers: vi.fn(),
 				reloadProject: vi.fn()
 			})
 		).resolves.toEqual({
@@ -641,21 +633,17 @@ describe('actionWorkflows', () => {
 			actionSuccess: ''
 		});
 
-		const setProjectMembers = vi.fn().mockResolvedValue([]);
 		const reloadProject = vi.fn().mockResolvedValue([]);
 		const ready = await runResolveMissingAssigneesWorkflow({
 			projectId: 'project-1',
 			rows,
 			missingAssigneeNames: ['田中'],
 			users: [knownUser],
-			projectMembers: [],
 			existingTaskIds: new Set<string>(),
 			createUser: vi.fn(),
-			setProjectMembers,
 			reloadProject
 		});
 		expect(ready.kind).toBe('ready');
-		expect(setProjectMembers).toHaveBeenCalledWith('project-1', ['user-2']);
 
 		await expect(
 			runResolveMissingAssigneesWorkflow({
@@ -663,33 +651,13 @@ describe('actionWorkflows', () => {
 				rows,
 				missingAssigneeNames: ['山田'],
 				users: [],
-				projectMembers: [],
 				existingTaskIds: new Set<string>(),
 				createUser: vi.fn().mockRejectedValue(new Error('create fail')),
-				setProjectMembers: vi.fn(),
 				reloadProject: vi.fn()
 			})
 		).resolves.toEqual({
 			kind: 'error',
 			actionError: 'create fail',
-			actionSuccess: ''
-		});
-
-		await expect(
-			runResolveMissingAssigneesWorkflow({
-				projectId: 'project-1',
-				rows,
-				missingAssigneeNames: ['田中'],
-				users: [knownUser],
-				projectMembers: [],
-				existingTaskIds: new Set<string>(),
-				createUser: vi.fn(),
-				setProjectMembers: vi.fn().mockRejectedValue(new Error('member fail')),
-				reloadProject: vi.fn()
-			})
-		).resolves.toEqual({
-			kind: 'error',
-			actionError: 'member fail',
 			actionSuccess: ''
 		});
 
@@ -706,10 +674,8 @@ describe('actionWorkflows', () => {
 				rows: unresolvedRows,
 				missingAssigneeNames: ['田中'],
 				users: [],
-				projectMembers: [],
 				existingTaskIds: new Set<string>(),
 				createUser: vi.fn().mockResolvedValue(knownUser),
-				setProjectMembers: vi.fn().mockResolvedValue([]),
 				reloadProject: vi.fn().mockResolvedValue([])
 			})
 		).resolves.toEqual({

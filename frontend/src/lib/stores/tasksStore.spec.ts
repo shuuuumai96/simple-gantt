@@ -53,8 +53,6 @@ function createRepoMock(overrides: Partial<TasksRepo> = {}): TasksRepo {
 	return {
 		listProjects: vi.fn().mockResolvedValue([projectFixture('project-1')]),
 		listUsers: vi.fn().mockResolvedValue([userFixture('user-1')]),
-		listProjectMembers: vi.fn().mockResolvedValue([userFixture('user-1')]),
-		setProjectMembers: vi.fn(),
 		list: vi.fn().mockResolvedValue([taskFixture('task-1', 'project-1')]),
 		create: vi.fn().mockResolvedValue(taskFixture('task-1', 'project-1')),
 		update: vi.fn().mockResolvedValue(taskFixture('task-1', 'project-1')),
@@ -88,8 +86,6 @@ describe('tasksStore', () => {
 				.fn()
 				.mockResolvedValue([projectFixture('project-a'), projectFixture('project-b')]),
 			listUsers: vi.fn().mockResolvedValue([userFixture('user-1')]),
-			listProjectMembers: vi.fn().mockResolvedValue([userFixture('user-1')]),
-			setProjectMembers: vi.fn(),
 			list: vi.fn((projectId: string) => {
 				if (projectId === 'project-a') {
 					return deferredA.promise;
@@ -130,16 +126,14 @@ describe('tasksStore', () => {
 		unsubscribe();
 	});
 
-	it('load should populate task, project, user, and project member stores', async () => {
+	it('load should populate task, project, and user stores', async () => {
 		const tasks = [taskFixture('task-2', 'project-1')];
 		const projects = [projectFixture('project-1'), projectFixture('project-2')];
 		const users = [userFixture('user-1'), userFixture('user-2')];
-		const members = [userFixture('user-2')];
 		const repo = createRepoMock({
 			list: vi.fn().mockResolvedValue(tasks),
 			listProjects: vi.fn().mockResolvedValue(projects),
-			listUsers: vi.fn().mockResolvedValue(users),
-			listProjectMembers: vi.fn().mockResolvedValue(members)
+			listUsers: vi.fn().mockResolvedValue(users)
 		});
 		const store = createTasksStore(repo);
 
@@ -148,38 +142,41 @@ describe('tasksStore', () => {
 		expect(get(store)).toEqual(tasks);
 		expect(get(store.projects)).toEqual(projects);
 		expect(get(store.users)).toEqual(users);
-		expect(get(store.projectMembers)).toEqual(members);
 	});
 
-	it('loadProjects should update the projects store', async () => {
+	it('loadProjects and loadUsers should update their respective stores', async () => {
 		const projects = [projectFixture('project-2')];
+		const users = [userFixture('user-2')];
 		const repo = createRepoMock({
-			listProjects: vi.fn().mockResolvedValue(projects)
+			listProjects: vi.fn().mockResolvedValue(projects),
+			listUsers: vi.fn().mockResolvedValue(users)
 		});
 		const store = createTasksStore(repo);
 
 		await expect(store.loadProjects()).resolves.toEqual(projects);
+		await expect(store.loadUsers()).resolves.toEqual(users);
 
 		expect(get(store.projects)).toEqual(projects);
+		expect(get(store.users)).toEqual(users);
 		expect(get(store)).toEqual([]);
 	});
 
-	it('refresh should update tasks and project members without overwriting users or projects', async () => {
+	it('refresh should update tasks, projects, and users', async () => {
 		const initialProjects = [projectFixture('project-1')];
+		const refreshedProjects = [projectFixture('project-1'), projectFixture('project-2')];
 		const initialUsers = [userFixture('user-1')];
+		const refreshedUsers = [userFixture('user-1'), userFixture('user-2')];
 		const refreshedTasks = [taskFixture('task-9', 'project-1')];
-		const refreshedMembers = [userFixture('user-2')];
 		const repo = createRepoMock({
-			listProjects: vi.fn().mockResolvedValue(initialProjects),
-			listUsers: vi.fn().mockResolvedValue(initialUsers),
+			listProjects: vi
+				.fn()
+				.mockResolvedValueOnce(initialProjects)
+				.mockResolvedValueOnce(refreshedProjects),
+			listUsers: vi.fn().mockResolvedValueOnce(initialUsers).mockResolvedValueOnce(refreshedUsers),
 			list: vi
 				.fn()
 				.mockResolvedValueOnce([taskFixture('task-1', 'project-1')])
-				.mockResolvedValueOnce(refreshedTasks),
-			listProjectMembers: vi
-				.fn()
-				.mockResolvedValueOnce([userFixture('user-1')])
-				.mockResolvedValueOnce(refreshedMembers)
+				.mockResolvedValueOnce(refreshedTasks)
 		});
 		const store = createTasksStore(repo);
 
@@ -187,9 +184,8 @@ describe('tasksStore', () => {
 		await expect(store.refresh('project-1')).resolves.toEqual(refreshedTasks);
 
 		expect(get(store)).toEqual(refreshedTasks);
-		expect(get(store.projects)).toEqual(initialProjects);
-		expect(get(store.users)).toEqual(initialUsers);
-		expect(get(store.projectMembers)).toEqual(refreshedMembers);
+		expect(get(store.projects)).toEqual(refreshedProjects);
+		expect(get(store.users)).toEqual(refreshedUsers);
 	});
 
 	it('refresh should ignore stale results and detect assignee and version changes', async () => {
@@ -219,8 +215,7 @@ describe('tasksStore', () => {
 					return deferredB.promise;
 				}
 				return Promise.resolve(nextProjectCTasks.shift() ?? []);
-			}),
-			listProjectMembers: vi.fn().mockResolvedValue([userFixture('user-1')])
+			})
 		});
 		const store = createTasksStore(repo);
 		let latestTaskIds: string[] = [];

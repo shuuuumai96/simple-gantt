@@ -1,40 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-	countTaskAssignmentsForUsersInProjectMock,
-	countUsersByIdsMock,
 	createProjectRecordMock,
 	deleteProjectByIdMock,
 	findProjectByIdMock,
 	findProjectUpdatedAtByIdMock,
 	listProjectIdsMock,
-	listProjectMembersMock,
-	listProjectMemberUserIdsMock,
 	listProjectsMock,
 	listProjectsWithTaskCountMock,
 	nextProjectSortOrderMock,
 	prismaMock,
-	replaceProjectMembersMock,
 	updateProjectByIdMock,
 	updateProjectSortOrderMock,
 	updateProjectWhereUpdatedAtMock
 } = vi.hoisted(() => ({
-	countTaskAssignmentsForUsersInProjectMock: vi.fn(),
-	countUsersByIdsMock: vi.fn(),
 	createProjectRecordMock: vi.fn(),
 	deleteProjectByIdMock: vi.fn(),
 	findProjectByIdMock: vi.fn(),
 	findProjectUpdatedAtByIdMock: vi.fn(),
 	listProjectIdsMock: vi.fn(),
-	listProjectMembersMock: vi.fn(),
-	listProjectMemberUserIdsMock: vi.fn(),
 	listProjectsMock: vi.fn(),
 	listProjectsWithTaskCountMock: vi.fn(),
 	nextProjectSortOrderMock: vi.fn(),
 	prismaMock: {
 		$transaction: vi.fn()
 	},
-	replaceProjectMembersMock: vi.fn(),
 	updateProjectByIdMock: vi.fn(),
 	updateProjectSortOrderMock: vi.fn(),
 	updateProjectWhereUpdatedAtMock: vi.fn()
@@ -45,19 +35,14 @@ vi.mock('../../platform/prisma', () => ({
 }));
 
 vi.mock('./repository', () => ({
-	countTaskAssignmentsForUsersInProject: countTaskAssignmentsForUsersInProjectMock,
-	countUsersByIds: countUsersByIdsMock,
 	createProjectRecord: createProjectRecordMock,
 	deleteProjectById: deleteProjectByIdMock,
 	findProjectById: findProjectByIdMock,
 	findProjectUpdatedAtById: findProjectUpdatedAtByIdMock,
 	listProjectIds: listProjectIdsMock,
-	listProjectMembers: listProjectMembersMock,
-	listProjectMemberUserIds: listProjectMemberUserIdsMock,
 	listProjects: listProjectsMock,
 	listProjectsWithTaskCount: listProjectsWithTaskCountMock,
 	nextProjectSortOrder: nextProjectSortOrderMock,
-	replaceProjectMembers: replaceProjectMembersMock,
 	updateProjectById: updateProjectByIdMock,
 	updateProjectSortOrder: updateProjectSortOrderMock,
 	updateProjectWhereUpdatedAt: updateProjectWhereUpdatedAtMock

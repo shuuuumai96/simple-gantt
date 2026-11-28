@@ -67,7 +67,7 @@ function createSnapshot(
 		selectedTaskId: null,
 		isListColumnAuto: false,
 		orderedTasks: [taskFixture()],
-		projectMembers: [userFixture()],
+		users: [userFixture()],
 		taskFilters: {
 			query: '',
 			assignee: '',
@@ -117,7 +117,7 @@ describe('pageEffects', () => {
 		const snapshot = createSnapshot({
 			isListColumnAuto: true,
 			orderedTasks: [taskFixture({ title: 'かなり長いタイトルのタスクです' })],
-			projectMembers: [userFixture({ name: '長い担当者名です' })]
+			users: [userFixture({ name: '長い担当者名です' })]
 		});
 		let actualWidths = [...LIST_COLUMN_DEFAULT_WIDTHS];
 		const storage = new MemoryStorage();
@@ -140,9 +140,7 @@ describe('pageEffects', () => {
 
 		effects.syncAutoListColumns();
 
-		expect(actualWidths).toEqual(
-			computeAutoColumnWidths(snapshot.orderedTasks, snapshot.projectMembers)
-		);
+		expect(actualWidths).toEqual(computeAutoColumnWidths(snapshot.orderedTasks, snapshot.users));
 	});
 
 	it('persistTaskFilters and persistSelectedProject should write storage only when ready', () => {
@@ -200,7 +198,7 @@ describe('pageEffects', () => {
 				rangeStart: '',
 				rangeEnd: ''
 			},
-			projectMembers: [userFixture({ id: 'user-1' })]
+			users: [userFixture({ id: 'user-1' })]
 		});
 		const storage = new MemoryStorage();
 		const effects = createGanttPageEffects({

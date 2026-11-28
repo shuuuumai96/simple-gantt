@@ -3,13 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
 	createProjectUseCaseMock,
 	deleteProjectUseCaseMock,
-	listProjectMembersUseCaseMock,
 	listProjectsUseCaseMock,
 	listProjectSummariesUseCaseMock,
 	ProjectModelValidationErrorMock,
 	ProjectOptimisticLockErrorMock,
 	reorderProjectsUseCaseMock,
-	setProjectMembersUseCaseMock,
 	updateProjectUseCaseMock
 } = vi.hoisted(() => {
 	class ProjectModelValidationErrorMock extends Error {}
@@ -18,13 +16,11 @@ const {
 	return {
 		createProjectUseCaseMock: vi.fn(),
 		deleteProjectUseCaseMock: vi.fn(),
-		listProjectMembersUseCaseMock: vi.fn(),
 		listProjectsUseCaseMock: vi.fn(),
 		listProjectSummariesUseCaseMock: vi.fn(),
 		ProjectModelValidationErrorMock,
 		ProjectOptimisticLockErrorMock,
 		reorderProjectsUseCaseMock: vi.fn(),
-		setProjectMembersUseCaseMock: vi.fn(),
 		updateProjectUseCaseMock: vi.fn()
 	};
 });
@@ -32,13 +28,11 @@ const {
 vi.mock('./usecases', () => ({
 	createProjectUseCase: createProjectUseCaseMock,
 	deleteProjectUseCase: deleteProjectUseCaseMock,
-	listProjectMembersUseCase: listProjectMembersUseCaseMock,
 	listProjectsUseCase: listProjectsUseCaseMock,
 	listProjectSummariesUseCase: listProjectSummariesUseCaseMock,
 	ProjectModelValidationError: ProjectModelValidationErrorMock,
 	ProjectOptimisticLockError: ProjectOptimisticLockErrorMock,
 	reorderProjectsUseCase: reorderProjectsUseCaseMock,
-	setProjectMembersUseCase: setProjectMembersUseCaseMock,
 	updateProjectUseCase: updateProjectUseCaseMock
 }));
 
@@ -248,44 +242,6 @@ describe('project routes additional cases', () => {
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
 			error: 'ids の並び順が不正です。'
-		});
-	});
-
-	it('PUT /api/projects/:id/members should return 404 when project does not exist', async () => {
-		setProjectMembersUseCaseMock.mockResolvedValueOnce(null);
-
-		const response = await createApp().request('/api/projects/project-missing/members', {
-			method: 'PUT',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				userIds: ['user-1']
-			})
-		});
-
-		expect(response.status).toBe(404);
-		await expect(response.json()).resolves.toEqual({ error: 'project not found' });
-	});
-
-	it('PUT /api/projects/:id/members should return 400 for validation errors', async () => {
-		setProjectMembersUseCaseMock.mockRejectedValueOnce(
-			new ProjectModelValidationErrorMock('担当タスクが存在するメンバーは外せません。')
-		);
-
-		const response = await createApp().request('/api/projects/project-1/members', {
-			method: 'PUT',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				userIds: ['user-1']
-			})
-		});
-
-		expect(response.status).toBe(400);
-		await expect(response.json()).resolves.toEqual({
-			error: '担当タスクが存在するメンバーは外せません。'
 		});
 	});
 });

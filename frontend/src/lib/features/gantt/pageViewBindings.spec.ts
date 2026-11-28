@@ -47,7 +47,7 @@ describe('pageViewBindings', () => {
 				read: () => ({
 					assigneeNamesByTaskId: {},
 					orderedTasks: [],
-					projectMembers: [],
+					users: [],
 					taskDatePreviews: {},
 					taskById: new Map<string, Task>()
 				}),
@@ -90,7 +90,7 @@ describe('pageViewBindings', () => {
 				read: () => ({
 					assigneeNamesByTaskId: {},
 					orderedTasks,
-					projectMembers: members,
+					users: members,
 					taskDatePreviews: {},
 					taskById: new Map<string, Task>()
 				}),
@@ -136,7 +136,7 @@ describe('pageViewBindings', () => {
 				read: () => ({
 					assigneeNamesByTaskId: { 'task-1': ['伊藤'] },
 					orderedTasks: [task],
-					projectMembers: [userFixture()],
+					users: [userFixture()],
 					taskDatePreviews: previews,
 					taskById
 				}),

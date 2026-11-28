@@ -63,7 +63,6 @@ function createHandlerHarness(
 		orderedTasks: Task[];
 		pendingImportRows: TaskImportRow[] | null;
 		pendingMissingAssigneeNames: string[];
-		projectMembers: User[];
 		selectedProjectId: string;
 		selectedProjectName: string;
 		selectedTask: Task | null;
@@ -89,7 +88,6 @@ function createHandlerHarness(
 		orderedTasks: [taskFixture()],
 		pendingImportRows: null as TaskImportRow[] | null,
 		pendingMissingAssigneeNames: [] as string[],
-		projectMembers: [] as User[],
 		selectedProjectId: 'project-1',
 		selectedProjectName: 'Project 1',
 		selectedTask: taskFixture(),
@@ -151,7 +149,6 @@ function createHandlerHarness(
 	const deps = {
 		store,
 		createUser: vi.fn(),
-		setProjectMembers: vi.fn(),
 		isBrowser: vi.fn(() => true),
 		confirmDelete: vi.fn(() => true),
 		emptyTaskForm

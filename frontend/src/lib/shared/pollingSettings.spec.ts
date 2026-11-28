@@ -48,8 +48,7 @@ describe('pollingSettings', () => {
 		storage.setItem(
 			POLLING_SETTINGS_STORAGE_KEY,
 			JSON.stringify({
-				ganttIntervalMs: 1234,
-				adminIntervalMs: 'invalid'
+				ganttIntervalMs: 1234
 			})
 		);
 		expect(loadPollingSettings(storage)).toEqual({});
@@ -63,14 +62,12 @@ describe('pollingSettings', () => {
 		storage.setItem(
 			POLLING_SETTINGS_STORAGE_KEY,
 			JSON.stringify({
-				ganttIntervalMs: null,
-				adminIntervalMs: 30_000
+				ganttIntervalMs: null
 			})
 		);
 
 		expect(loadPollingSettings(storage)).toEqual({
-			ganttIntervalMs: null,
-			adminIntervalMs: 30_000
+			ganttIntervalMs: null
 		});
 	});
 
@@ -78,14 +75,12 @@ describe('pollingSettings', () => {
 		const storage = new MemoryStorage();
 
 		savePollingSettings(storage, {
-			ganttIntervalMs: 15_000,
-			adminIntervalMs: null
+			ganttIntervalMs: 15_000
 		});
 
 		expect(storage.getItem(POLLING_SETTINGS_STORAGE_KEY)).toBe(
 			JSON.stringify({
-				ganttIntervalMs: 15_000,
-				adminIntervalMs: null
+				ganttIntervalMs: 15_000
 			})
 		);
 
@@ -94,8 +89,7 @@ describe('pollingSettings', () => {
 
 		expect(() =>
 			savePollingSettings(undefined, {
-				ganttIntervalMs: 15_000,
-				adminIntervalMs: null
+				ganttIntervalMs: 15_000
 			})
 		).not.toThrow();
 		expect(() => clearPollingSettings(undefined)).not.toThrow();
@@ -106,8 +100,7 @@ describe('pollingSettings', () => {
 		storage.setItem(
 			POLLING_SETTINGS_STORAGE_KEY,
 			JSON.stringify({
-				ganttIntervalMs: null,
-				adminIntervalMs: 20_000
+				ganttIntervalMs: null
 			})
 		);
 
@@ -118,16 +111,23 @@ describe('pollingSettings', () => {
 				storage
 			})
 		).toBeNull();
+
+		storage.setItem(
+			POLLING_SETTINGS_STORAGE_KEY,
+			JSON.stringify({
+				ganttIntervalMs: 20_000
+			})
+		);
 		expect(
 			resolvePollingIntervalForScope({
-				scope: 'admin',
+				scope: 'gantt',
 				defaultIntervalMs: 15_000,
 				storage
 			})
 		).toBe(20_000);
 		expect(
 			resolvePollingIntervalForScope({
-				scope: 'admin',
+				scope: 'gantt',
 				defaultIntervalMs: 15_000,
 				storage: undefined
 			})
