@@ -92,7 +92,7 @@ describe('logger platform', () => {
 
 		const path = module.getCurrentLogFilePath();
 
-		expect(mkdirSyncMock).toHaveBeenCalledWith(expect.stringMatching(/backend\/logs$/), {
+		expect(mkdirSyncMock).toHaveBeenCalledWith(expect.stringMatching(/backend[\\/]logs$/), {
 			recursive: true
 		});
 		expect(path).toMatch(/backend-\d{4}-\d{2}-\d{2}\.log$/);

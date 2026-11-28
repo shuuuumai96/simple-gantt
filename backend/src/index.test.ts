@@ -1,14 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type IndexMocks = {
-	createAppMock: ReturnType<typeof vi.fn>;
-	exitSpy: ReturnType<typeof vi.spyOn>;
-	getCurrentLogFilePathMock: ReturnType<typeof vi.fn>;
-	initializeDatabaseMock: ReturnType<typeof vi.fn>;
-	registeredHandlers: Map<string, () => void>;
-	serveMock: ReturnType<typeof vi.fn>;
-};
-
 async function importIndexModule(options?: { apiPort?: string; initializeDatabaseError?: Error }) {
 	const createAppMock = vi.fn(() => ({
 		fetch: vi.fn()
@@ -56,7 +47,7 @@ async function importIndexModule(options?: { apiPort?: string; initializeDatabas
 	}) as unknown as typeof process.on);
 	const exitSpy = vi
 		.spyOn(process, 'exit')
-		.mockImplementation(((code?: number) => undefined as never) as (code?: number) => never);
+		.mockImplementation((() => undefined as never) as (code?: string | number | null) => never);
 
 	if (options?.apiPort) {
 		process.env.API_PORT = options.apiPort;

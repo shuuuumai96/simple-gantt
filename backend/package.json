@@ -4,19 +4,16 @@
 	"version": "0.1.0",
 	"type": "module",
 	"scripts": {
-		"dev": "tsx watch --env-file=.env src/index.ts",
-		"dev:with-generate": "pnpm prisma:generate && pnpm dev",
-		"build": "pnpm prisma:generate && pnpm --filter @simple-gantt/shared build && tsc -p tsconfig.build.json && node ../scripts/fix-relative-imports.mjs dist",
-		"start": "pnpm prisma:generate && node --conditions=production --env-file=.env dist/index.js",
-		"lint": "pnpm --dir .. exec prettier --check backend --ignore-path .prettierignore",
-		"format": "pnpm --dir .. exec prettier --write backend --ignore-path .prettierignore",
+		"dev": "bun --watch src/index.ts",
+		"dev:with-generate": "bun run prisma:generate && bun run dev",
+		"start": "bun run prisma:generate && bun src/index.ts",
+		"check": "tsc --noEmit",
+		"lint": "prettier --check . --ignore-path ../.prettierignore && eslint --config ../eslint.config.mjs .",
+		"format": "prettier --write . --ignore-path ../.prettierignore",
 		"test": "vitest run",
 		"prisma:generate": "prisma generate --schema ../prisma/schema.prisma",
-		"prisma:push": "cross-env PRISMA_SCHEMA_ENGINE_LOG_LEVEL=trace node --env-file=.env ./node_modules/prisma/build/index.js db push --skip-generate --schema ../prisma/schema.prisma",
-		"prisma:seed": "pnpm prisma:generate && node --env-file=.env ./node_modules/prisma/build/index.js db seed --schema ../prisma/schema.prisma"
-	},
-	"prisma": {
-		"seed": "tsx ../prisma/seed.ts"
+		"prisma:push": "prisma db push --skip-generate --schema ../prisma/schema.prisma",
+		"prisma:seed": "bun run prisma:generate && bun ../prisma/seed.ts"
 	},
 	"dependencies": {
 		"@hono/node-server": "^1.19.9",
@@ -24,14 +21,12 @@
 		"@simple-gantt/shared": "workspace:*",
 		"hono": "^4.11.10",
 		"pino": "^10.3.1",
-		"prisma": "^6.16.3",
 		"zod": "^4.3.6"
 	},
 	"devDependencies": {
 		"@types/node": "^24",
 		"@vitest/coverage-v8": "^4.0.18",
-		"cross-env": "^10.1.0",
-		"tsx": "^4.21.0",
+		"prisma": "^6.16.3",
 		"typescript": "^5.9.3",
 		"vitest": "^4.0.18"
 	}

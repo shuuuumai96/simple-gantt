@@ -5,5 +5,8 @@ set -eu
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
-echo "pre-commit: running lint, check, and tests"
-pnpm pre-commit:check
+echo "pre-commit: auto-fixing staged files (lint-staged)"
+bunx lint-staged
+
+echo "pre-commit: running type checks and tests"
+bun run check && bun run test

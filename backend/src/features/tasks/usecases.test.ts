@@ -153,7 +153,7 @@ describe('tasks usecases', () => {
 	it('createTaskUseCase should create task with multiple Finish-to-Start predecessors', async () => {
 		const randomUUIDMock = vi
 			.spyOn(globalThis.crypto, 'randomUUID')
-			.mockReturnValueOnce('task-uuid');
+			.mockReturnValueOnce('task-uuid' as ReturnType<typeof crypto.randomUUID>);
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		countProjectMembersByUserIdsMock.mockResolvedValueOnce(1);
 		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
@@ -425,7 +425,7 @@ describe('tasks usecases', () => {
 	it('importTasksUseCase should upsert existing and new tasks atomically with predecessor resolution and auto-shift', async () => {
 		const randomUUIDMock = vi
 			.spyOn(globalThis.crypto, 'randomUUID')
-			.mockReturnValueOnce('new-uuid-1');
+			.mockReturnValueOnce('new-uuid-1' as ReturnType<typeof crypto.randomUUID>);
 		const existingPred = createTaskFixture({
 			id: 'task-existing-1',
 			title: '既存設計',
@@ -537,8 +537,8 @@ describe('tasks usecases', () => {
 	it('importTasksUseCase should resolve temporary source task ids inside predecessors and skip unchanged updates', async () => {
 		const randomUUIDMock = vi
 			.spyOn(globalThis.crypto, 'randomUUID')
-			.mockReturnValueOnce('new-a')
-			.mockReturnValueOnce('new-b');
+			.mockReturnValueOnce('new-a' as ReturnType<typeof crypto.randomUUID>)
+			.mockReturnValueOnce('new-b' as ReturnType<typeof crypto.randomUUID>);
 		const existingIdentical = createTaskFixture({
 			id: 'task-same',
 			title: '変更なし',

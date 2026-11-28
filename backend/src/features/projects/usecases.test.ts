@@ -144,7 +144,9 @@ describe('projects usecases', () => {
 	});
 
 	it('createProjectUseCase should create project with generated id and next sortOrder', async () => {
-		const randomUUIDMock = vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValueOnce('uuid-1');
+		const randomUUIDMock = vi
+			.spyOn(globalThis.crypto, 'randomUUID')
+			.mockReturnValueOnce('uuid-1' as ReturnType<typeof crypto.randomUUID>);
 		nextProjectSortOrderMock.mockResolvedValueOnce(3);
 		createProjectRecordMock.mockResolvedValueOnce({
 			id: 'project-uuid-1',

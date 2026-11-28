@@ -111,14 +111,13 @@ describe('app', () => {
 
 	it('should convert ZodError to validation response', async () => {
 		const app = createApp();
-		app.get('/api/zod-error', () => {
-			return z
-				.object({
-					name: z.string().min(2)
-				})
-				.parse({
-					name: ''
-				});
+		app.get('/api/zod-error', (c) => {
+			z.object({
+				name: z.string().min(2)
+			}).parse({
+				name: ''
+			});
+			return c.json({ ok: true });
 		});
 
 		const response = await app.request('/api/zod-error');

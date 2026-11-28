@@ -6,7 +6,7 @@ This file defines practical working rules for coding agents in this repository.
 
 ## Repository Overview
 
-- Monorepo managed by `pnpm workspace`
+- Monorepo managed by `Bun workspaces`
 - Main packages:
   - `frontend`: SvelteKit app (UI)
   - `backend`: Hono + Prisma API
@@ -16,7 +16,7 @@ This file defines practical working rules for coding agents in this repository.
 ## Setup
 
 ```sh
-pnpm install
+bun install
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 ```
@@ -24,17 +24,19 @@ cp frontend/.env.example frontend/.env
 ## Common Commands
 
 - Development:
-  - `pnpm dev`
-  - `pnpm frontend:dev`
-  - `pnpm backend:dev`
+  - `bun run dev`
+  - `bun run frontend:dev`
+  - `bun run backend:dev`
 - Quality:
-  - `pnpm lint`
-  - `pnpm format`
-  - `pnpm test`
+  - `bun run fix`
+  - `bun run lint`
+  - `bun run format`
+  - `bun run check`
+  - `bun run test`
 - Prisma:
-  - `pnpm prisma:generate`
-  - `pnpm prisma:push`
-  - `pnpm prisma:seed`
+  - `bun run prisma:generate`
+  - `bun run prisma:push`
+  - `bun run prisma:seed`
 
 ## Agent Working Rules
 

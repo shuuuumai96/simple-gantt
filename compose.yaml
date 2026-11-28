@@ -19,16 +19,14 @@ services:
       target: runtime-backend-migrate
     command:
       [
-        'pnpm',
-        '--filter',
-        '@simple-gantt/backend',
-        'exec',
+        'bunx',
+        '--bun',
         'prisma',
         'db',
         'push',
         '--skip-generate',
         '--schema',
-        '../prisma/schema.prisma'
+        'prisma/schema.prisma'
       ]
     environment:
       DATABASE_URL: file:/data/simple-gantt.db
@@ -42,7 +40,7 @@ services:
     build:
       <<: *backend-build
       target: runtime-backend
-    command: ['node', '--conditions=production', 'backend/dist/index.js']
+    command: ['bun', 'backend/src/index.ts']
     depends_on:
       db-migrate:
         condition: service_completed_successfully
@@ -62,7 +60,7 @@ services:
       test:
         [
           'CMD-SHELL',
-          'node -e "fetch(''http://localhost:8787/api/health'').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
+          'bun -e "fetch(''http://localhost:8787/api/health'').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"'
         ]
       interval: 10s
       timeout: 5s

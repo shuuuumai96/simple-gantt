@@ -4,7 +4,7 @@ import {
 	type CreateTaskInput,
 	type ImportTaskItem,
 	type UpdateTaskInput
-} from '@simple-gantt/shared/tasks-node';
+} from '@simple-gantt/shared/tasks';
 import type { Prisma as PrismaType } from '@prisma/client';
 import { prisma } from '../../platform/prisma';
 import {

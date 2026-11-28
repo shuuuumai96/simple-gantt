@@ -4,7 +4,6 @@
 
 # Node
 **/node_modules
-**/.pnpm-store
 **/.npm
 **/.cache
 

@@ -145,7 +145,9 @@ describe('tasks usecases additional coverage', () => {
 	});
 
 	it('createTaskUseCase should use an explicit sort order when provided', async () => {
-		const randomUUIDMock = vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValueOnce('task-2');
+		const randomUUIDMock = vi
+			.spyOn(globalThis.crypto, 'randomUUID')
+			.mockReturnValueOnce('task-2' as ReturnType<typeof crypto.randomUUID>);
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([
 			{

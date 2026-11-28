@@ -4,23 +4,14 @@
 	"version": "0.1.0",
 	"type": "module",
 	"scripts": {
-		"build": "tsc -p tsconfig.build.json && node ../scripts/fix-relative-imports.mjs dist",
-		"lint": "pnpm --dir .. exec prettier --check shared --ignore-path .prettierignore",
-		"format": "pnpm --dir .. exec prettier --write shared --ignore-path .prettierignore"
+		"check": "tsc --noEmit",
+		"lint": "prettier --check . --ignore-path ../.prettierignore && eslint --config ../eslint.config.mjs .",
+		"format": "prettier --write . --ignore-path ../.prettierignore"
 	},
 	"exports": {
 		".": "./src/index.ts",
-		"./http-status": {
-			"types": "./src/http-status.ts",
-			"production": "./dist/http-status.js",
-			"default": "./src/http-status.ts"
-		},
-		"./tasks": "./src/tasks.ts",
-		"./tasks-node": {
-			"types": "./src/tasks.ts",
-			"production": "./dist/tasks-node.js",
-			"default": "./src/tasks.ts"
-		}
+		"./http-status": "./src/http-status.ts",
+		"./tasks": "./src/tasks.ts"
 	},
 	"types": "./src/index.ts",
 	"dependencies": {

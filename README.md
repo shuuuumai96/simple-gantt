@@ -1,6 +1,6 @@
-# simple-gantt (pnpm workspace monorepo)
+# simple-gantt (Bun workspaces)
 
-このリポジトリは `pnpm workspace` を使ったモノレポ構成です。
+このリポジトリは `Bun workspaces` を使ったモノレポ構成です。
 
 - `frontend`: frontend (SvelteKit)
 - `backend`: backend API (Hono + Prisma + SQLite)
@@ -28,12 +28,12 @@
 ## セットアップ
 
 ```sh
-pnpm install
+bun install
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 ```
 
-`pnpm install` 実行時に Git の `core.hooksPath` が `.githooks` に設定され、pre-commit hook が有効になります。
+`bun install` 実行時に Git の `core.hooksPath` が `.githooks` に設定され、pre-commit hook が有効になります。
 
 ## Dockerでの運用起動
 
@@ -72,19 +72,19 @@ APP_PORT=80 docker compose up -d --build
 フロントエンド:
 
 ```sh
-pnpm frontend:dev
+bun run frontend:dev
 ```
 
 バックエンド:
 
 ```sh
-pnpm backend:dev
+bun run backend:dev
 ```
 
 同時起動:
 
 ```sh
-pnpm dev
+bun run dev
 ```
 
 ## Build / Start / Preview
@@ -92,11 +92,11 @@ pnpm dev
 フロントエンドを個別にビルド/確認する場合:
 
 ```sh
-pnpm frontend:build
-pnpm frontend:build:strict
-pnpm frontend:start
-pnpm frontend:preview
-pnpm frontend:preview:lan
+bun run frontend:build
+bun run frontend:build:strict
+bun run frontend:start
+bun run frontend:preview
+bun run frontend:preview:lan
 ```
 
 - `frontend:build`: `svelte-kit sync` + `vite build`
@@ -109,11 +109,11 @@ pnpm frontend:preview:lan
 ワークスペース全体から実行する場合:
 
 ```sh
-pnpm build
-pnpm build:strict
-pnpm start
-pnpm preview
-pnpm preview:lan
+bun run build
+bun run build:strict
+bun run start
+bun run preview
+bun run preview:lan
 ```
 
 ## Lint / Format
@@ -121,22 +121,22 @@ pnpm preview:lan
 frontend / backend を個別に実行できます。
 
 ```sh
-pnpm frontend:lint
-pnpm frontend:format
-pnpm backend:lint
-pnpm backend:format
+bun run frontend:lint
+bun run frontend:format
+bun run backend:lint
+bun run backend:format
 ```
 
 全体をまとめて実行する場合:
 
 ```sh
-pnpm lint
-pnpm format
+bun run lint
+bun run format
 ```
 
 ## LAN内公開 (単一PCをサーバとして使用)
 
-開発サーバ (`pnpm dev`) ではなく、以下の手順で LAN 内向けに安定運用します。
+開発サーバ (`bun run dev`) ではなく、以下の手順で LAN 内向けに安定運用します。
 以下では frontend ポートを `4173` で記載していますが、これはあくまで例です (任意のポートで運用可能)。
 
 1. `backend/.env` を設定する
@@ -166,27 +166,27 @@ VITE_SYNC_POLL_INTERVAL_MS=15000
 3. 初期化 (初回のみ)
 
 ```sh
-pnpm install
-pnpm prisma:generate
-pnpm prisma:push
-pnpm prisma:seed
+bun install
+bun run prisma:generate
+bun run prisma:push
+bun run prisma:seed
 ```
 
 4. 起動 (本番寄り)
 
 ```sh
 # terminal 1: backend
-pnpm --filter @simple-gantt/backend start
+bun run backend:start
 
 # terminal 2: frontend
-pnpm build
-pnpm preview -- --host 0.0.0.0 --port <FRONTEND_PORT> --strictPort
+bun run build
+bun run --cwd frontend preview -- --host 0.0.0.0 --port <FRONTEND_PORT> --strictPort
 
 # または 4173 固定で起動する場合
-pnpm start
+bun run start
 
 # または preview (4173 固定)
-pnpm preview:lan
+bun run preview:lan
 ```
 
 5. アクセスURL
@@ -202,9 +202,9 @@ pnpm preview:lan
 ## Prisma
 
 ```sh
-pnpm prisma:generate
-pnpm prisma:push
-pnpm prisma:seed
+bun run prisma:generate
+bun run prisma:push
+bun run prisma:seed
 ```
 
 Prisma のスキーマはリポジトリ直下の `prisma/schema.prisma` を参照します。

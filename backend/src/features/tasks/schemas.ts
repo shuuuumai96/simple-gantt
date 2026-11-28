@@ -5,7 +5,7 @@ import {
 	importTasksSchema,
 	reorderTasksSchema,
 	updateTaskSchema
-} from '@simple-gantt/shared/tasks-node';
+} from '@simple-gantt/shared/tasks';
 
 export {
 	createTaskSchema,

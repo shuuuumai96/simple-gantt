@@ -92,7 +92,9 @@ describe('users usecases', () => {
 	});
 
 	it('createUserUseCase should create user with generated id', async () => {
-		const randomUUIDMock = vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValueOnce('uuid-1');
+		const randomUUIDMock = vi
+			.spyOn(globalThis.crypto, 'randomUUID')
+			.mockReturnValueOnce('uuid-1' as ReturnType<typeof crypto.randomUUID>);
 		createUserRecordMock.mockResolvedValueOnce({
 			id: 'user-uuid-1',
 			name: '田中',
