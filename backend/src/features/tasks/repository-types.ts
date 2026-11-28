@@ -1,4 +1,7 @@
-import type { Prisma as PrismaType, PrismaClient as PrismaClientType } from '@prisma/client';
+import type {
+	Prisma as PrismaType,
+	PrismaClient as PrismaClientType
+} from '../../generated/prisma/client';
 
 export type DbClient = PrismaClientType | PrismaType.TransactionClient;
 

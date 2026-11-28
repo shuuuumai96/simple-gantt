@@ -1,8 +1,4 @@
-import prismaClientPackage from '@prisma/client';
-
-const { PrismaClient } = prismaClientPackage;
-
-const prisma = new PrismaClient();
+import { prisma } from '../backend/src/platform/prisma';
 const DAY_MS = 86_400_000;
 
 function toIsoDate(date: Date): string {

@@ -9,5 +9,5 @@
 		"noEmit": true,
 		"types": ["node"]
 	},
-	"include": ["scripts/**/*.ts", "prisma/**/*.ts"]
+	"include": ["prisma.config.ts", "scripts/**/*.ts", "prisma/**/*.ts"]
 }

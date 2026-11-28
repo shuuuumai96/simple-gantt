@@ -5,7 +5,7 @@ import {
 	type ImportTaskItem,
 	type UpdateTaskInput
 } from '@simple-gantt/shared/tasks';
-import type { Prisma as PrismaType } from '@prisma/client';
+import type { Prisma as PrismaType } from '../../generated/prisma/client';
 import { prisma } from '../../platform/prisma';
 import {
 	bumpTaskVersions,

@@ -19,9 +19,10 @@ RUN bun install --frozen-lockfile
 
 FROM deps AS backend-prisma
 
+COPY prisma.config.ts prisma.config.ts
 COPY prisma/schema.prisma prisma/schema.prisma
 
-RUN bunx --bun prisma generate --schema prisma/schema.prisma
+RUN bunx --bun prisma generate
 
 FROM backend-prisma AS runtime-backend-migrate
 
@@ -40,12 +41,13 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 COPY --from=deps-prod /app/node_modules node_modules
-COPY --from=backend-prisma /app/node_modules/.prisma node_modules/.prisma
 COPY package.json ./
 COPY backend/package.json backend/package.json
 COPY backend/src backend/src
+COPY --from=backend-prisma /app/backend/src/generated/prisma backend/src/generated/prisma
 COPY shared/package.json shared/package.json
 COPY shared/src shared/src
+COPY prisma.config.ts prisma.config.ts
 COPY prisma/schema.prisma prisma/schema.prisma
 
 RUN mkdir -p /data /app/backend/logs

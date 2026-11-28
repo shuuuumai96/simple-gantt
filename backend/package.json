@@ -11,13 +11,14 @@
 		"lint": "prettier --check . --ignore-path ../.prettierignore && eslint --config ../eslint.config.mjs .",
 		"format": "prettier --write . --ignore-path ../.prettierignore",
 		"test": "vitest run",
-		"prisma:generate": "prisma generate --schema ../prisma/schema.prisma",
-		"prisma:push": "prisma db push --skip-generate --schema ../prisma/schema.prisma",
+		"prisma:generate": "prisma generate --config ../prisma.config.ts",
+		"prisma:push": "prisma db push --config ../prisma.config.ts",
 		"prisma:seed": "bun run prisma:generate && bun ../prisma/seed.ts"
 	},
 	"dependencies": {
 		"@hono/node-server": "^1.19.9",
-		"@prisma/client": "^6.16.3",
+		"@prisma/adapter-libsql": "^7.10.1",
+		"@prisma/client": "^7.10.1",
 		"@simple-gantt/shared": "workspace:*",
 		"hono": "^4.11.10",
 		"pino": "^10.3.1",
@@ -26,7 +27,7 @@
 	"devDependencies": {
 		"@types/node": "^24",
 		"@vitest/coverage-v8": "^4.0.18",
-		"prisma": "^6.16.3",
+		"prisma": "^7.10.1",
 		"typescript": "^5.9.3",
 		"vitest": "^4.0.18"
 	}

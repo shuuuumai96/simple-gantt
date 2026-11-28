@@ -17,17 +17,7 @@ services:
     build:
       <<: *backend-build
       target: runtime-backend-migrate
-    command:
-      [
-        'bunx',
-        '--bun',
-        'prisma',
-        'db',
-        'push',
-        '--skip-generate',
-        '--schema',
-        'prisma/schema.prisma'
-      ]
+    command: ['bunx', '--bun', 'prisma', 'db', 'push']
     environment:
       DATABASE_URL: file:/data/simple-gantt.db
       SQLITE_BUSY_TIMEOUT_MS: 5000

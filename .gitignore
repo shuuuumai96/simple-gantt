@@ -25,6 +25,7 @@ Thumbs.db
 !.env.test
 
 # Prisma SQLite
+backend/src/generated/prisma
 prisma/*.db
 prisma/*.db-journal
 prisma/*.db-wal
