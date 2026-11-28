@@ -5,6 +5,29 @@
 	import type { Project } from '$lib/data/tasks/repo';
 
 	type ExportFormat = 'csv' | 'xlsx';
+	type Props = {
+		zoom: ZoomLevel;
+		projects: readonly Project[];
+		selectedProjectId: string;
+		isListColumnAuto: boolean;
+		hasSelectedTask: boolean;
+		importDisabled: boolean;
+		isImporting: boolean;
+		exportDisabled: boolean;
+		isExporting: boolean;
+		hasUndoableChange: boolean;
+		isUndoing: boolean;
+		onProjectChange: (projectId: string) => void;
+		onCreate: () => void;
+		onEdit: () => void;
+		onDelete: () => void;
+		onJumpToToday: () => void;
+		onAutoFit: () => void;
+		onUndo: () => void;
+		onImport: (file: File) => void;
+		onExport: (format: ExportFormat) => void;
+		onZoomChange: (zoom: ZoomLevel) => void;
+	};
 
 	let {
 		zoom,
@@ -28,29 +51,7 @@
 		onImport,
 		onExport,
 		onZoomChange
-	} = $props<{
-		zoom: ZoomLevel;
-		projects: readonly Project[];
-		selectedProjectId: string;
-		isListColumnAuto: boolean;
-		hasSelectedTask: boolean;
-		importDisabled: boolean;
-		isImporting: boolean;
-		exportDisabled: boolean;
-		isExporting: boolean;
-		hasUndoableChange: boolean;
-		isUndoing: boolean;
-		onProjectChange: (projectId: string) => void;
-		onCreate: () => void;
-		onEdit: () => void;
-		onDelete: () => void;
-		onJumpToToday: () => void;
-		onAutoFit: () => void;
-		onUndo: () => void;
-		onImport: (file: File) => void;
-		onExport: (format: ExportFormat) => void;
-		onZoomChange: (zoom: ZoomLevel) => void;
-	}>();
+	}: Props = $props();
 
 	let isExportMenuOpen = $state(false);
 	let exportMenuContainer: HTMLDivElement | null = null;

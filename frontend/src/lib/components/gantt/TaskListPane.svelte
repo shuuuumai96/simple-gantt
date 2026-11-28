@@ -11,6 +11,23 @@
 
 	const COLUMN_MIN_WIDTHS: ListColumnWidths = [140, 120, 96, 96, 120];
 
+	type Props = {
+		tasks: Task[];
+		totalTasks?: number;
+		isFiltered?: boolean;
+		selectedTaskId: string | null;
+		getDisplayStart: (task: Task) => string;
+		getDisplayEnd: (task: Task) => string;
+		getAssigneeNames: (task: Task) => string[];
+		isTaskOverdue: (task: Task) => boolean;
+		hasDependencyViolation: (task: Task) => boolean;
+		columnWidths: ListColumnWidths;
+		onSelect: (taskId: string) => void;
+		onEdit: (task: Task) => void;
+		onReorder: (sourceTaskId: string, targetTaskId: string) => void | Promise<void>;
+		onColumnWidthsChange: (nextWidths: ListColumnWidths) => void;
+	};
+
 	let {
 		tasks,
 		totalTasks = 0,
@@ -26,22 +43,7 @@
 		onEdit,
 		onReorder,
 		onColumnWidthsChange
-	} = $props<{
-		tasks: Task[];
-		totalTasks?: number;
-		isFiltered?: boolean;
-		selectedTaskId: string | null;
-		getDisplayStart: (task: Task) => string;
-		getDisplayEnd: (task: Task) => string;
-		getAssigneeNames: (task: Task) => string[];
-		isTaskOverdue: (task: Task) => boolean;
-		hasDependencyViolation: (task: Task) => boolean;
-		columnWidths: ListColumnWidths;
-		onSelect: (taskId: string) => void;
-		onEdit: (task: Task) => void;
-		onReorder: (sourceTaskId: string, targetTaskId: string) => void | Promise<void>;
-		onColumnWidthsChange: (nextWidths: ListColumnWidths) => void;
-	}>();
+	}: Props = $props();
 
 	let resizeState = $state<ResizeState | null>(null);
 	let dragTaskId = $state<string | null>(null);

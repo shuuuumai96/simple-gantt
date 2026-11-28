@@ -3,6 +3,32 @@
 	import { collectUnavailablePredecessorIds } from '$lib/features/gantt/state';
 
 	type ModalMode = 'create' | 'edit';
+	type Props = {
+		open: boolean;
+		mode: ModalMode;
+		title: string;
+		note: string;
+		startDate: string;
+		endDate: string;
+		progress: number;
+		users: readonly User[];
+		allUsers?: readonly User[];
+		tasks: readonly Task[];
+		currentTaskId: string | null;
+		assigneeIds: string[];
+		predecessorTaskIds: string[];
+		error: string;
+		isSubmitting: boolean;
+		onClose: () => void;
+		onSubmit: (event: SubmitEvent) => void;
+		onTitleChange: (value: string) => void;
+		onNoteChange: (value: string) => void;
+		onStartDateChange: (value: string) => void;
+		onEndDateChange: (value: string) => void;
+		onProgressChange: (value: number) => void;
+		onToggleAssignee: (userId: string) => void;
+		onTogglePredecessor: (taskId: string) => void;
+	};
 
 	let {
 		open,
@@ -29,32 +55,7 @@
 		onProgressChange,
 		onToggleAssignee,
 		onTogglePredecessor
-	} = $props<{
-		open: boolean;
-		mode: ModalMode;
-		title: string;
-		note: string;
-		startDate: string;
-		endDate: string;
-		progress: number;
-		users: readonly User[];
-		allUsers?: readonly User[];
-		tasks: readonly Task[];
-		currentTaskId: string | null;
-		assigneeIds: string[];
-		predecessorTaskIds: string[];
-		error: string;
-		isSubmitting: boolean;
-		onClose: () => void;
-		onSubmit: (event: SubmitEvent) => void;
-		onTitleChange: (value: string) => void;
-		onNoteChange: (value: string) => void;
-		onStartDateChange: (value: string) => void;
-		onEndDateChange: (value: string) => void;
-		onProgressChange: (value: number) => void;
-		onToggleAssignee: (userId: string) => void;
-		onTogglePredecessor: (taskId: string) => void;
-	}>();
+	}: Props = $props();
 
 	const assigneeOptions = $derived.by(() => {
 		const activeMembers = users.filter((user: User) => !user.isArchived);

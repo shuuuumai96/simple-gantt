@@ -1,8 +1,10 @@
 <script lang="ts">
-	let { actionError, actionSuccess } = $props<{
+	type Props = {
 		actionError: string;
 		actionSuccess: string;
-	}>();
+	};
+
+	let { actionError, actionSuccess }: Props = $props();
 </script>
 
 {#if actionError}

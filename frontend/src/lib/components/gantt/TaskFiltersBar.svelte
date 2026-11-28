@@ -2,6 +2,25 @@
 	import type { TaskCompletionFilter } from '$lib/features/gantt/types';
 	import type { User } from '$lib/data/tasks/repo';
 
+	type Props = {
+		users: readonly User[];
+		query: string;
+		assignee: string;
+		status: TaskCompletionFilter;
+		rangeStart: string;
+		rangeEnd: string;
+		total: number;
+		matched: number;
+		overdueCount: number;
+		hasActive: boolean;
+		onQueryChange: (value: string) => void;
+		onAssigneeChange: (value: string) => void;
+		onStatusChange: (value: TaskCompletionFilter) => void;
+		onRangeStartChange: (value: string) => void;
+		onRangeEndChange: (value: string) => void;
+		onReset: () => void;
+	};
+
 	let {
 		users,
 		query,
@@ -19,24 +38,7 @@
 		onRangeStartChange,
 		onRangeEndChange,
 		onReset
-	} = $props<{
-		users: readonly User[];
-		query: string;
-		assignee: string;
-		status: TaskCompletionFilter;
-		rangeStart: string;
-		rangeEnd: string;
-		total: number;
-		matched: number;
-		overdueCount: number;
-		hasActive: boolean;
-		onQueryChange: (value: string) => void;
-		onAssigneeChange: (value: string) => void;
-		onStatusChange: (value: TaskCompletionFilter) => void;
-		onRangeStartChange: (value: string) => void;
-		onRangeEndChange: (value: string) => void;
-		onReset: () => void;
-	}>();
+	}: Props = $props();
 
 	const summaryText = $derived(total === 0 ? '0 tasks' : `${matched} / ${total} tasks`);
 </script>

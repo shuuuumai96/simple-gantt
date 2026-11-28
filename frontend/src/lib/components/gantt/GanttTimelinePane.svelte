@@ -62,6 +62,21 @@
 	const LINK_BEND_OFFSET = 14;
 	const MONTH_LABEL_MIN_WIDTH = 64;
 
+	type Props = {
+		tasks: Task[];
+		selectedTaskId: string | null;
+		zoom: ZoomLevel;
+		scrollToTodayRequest: number;
+		getAssigneeSummary: (task: Task) => string;
+		isTaskOverdue: (task: Task) => boolean;
+		hasDependencyViolation: (task: Task) => boolean;
+		onSelect: (taskId: string) => void;
+		onEdit: (task: Task) => void;
+		onPreviewChange: (taskId: string, startDate: string, endDate: string) => void;
+		onPreviewClear: (taskId: string) => void;
+		onCommitDates: (taskId: string, startDate: string, endDate: string) => Promise<void>;
+	};
+
 	let {
 		tasks,
 		selectedTaskId,
@@ -75,20 +90,7 @@
 		onPreviewChange,
 		onPreviewClear,
 		onCommitDates
-	} = $props<{
-		tasks: Task[];
-		selectedTaskId: string | null;
-		zoom: ZoomLevel;
-		scrollToTodayRequest: number;
-		getAssigneeSummary: (task: Task) => string;
-		isTaskOverdue: (task: Task) => boolean;
-		hasDependencyViolation: (task: Task) => boolean;
-		onSelect: (taskId: string) => void;
-		onEdit: (task: Task) => void;
-		onPreviewChange: (taskId: string, startDate: string, endDate: string) => void;
-		onPreviewClear: (taskId: string) => void;
-		onCommitDates: (taskId: string, startDate: string, endDate: string) => Promise<void>;
-	}>();
+	}: Props = $props();
 
 	let timelineScrollEl = $state<HTMLDivElement | null>(null);
 	let todayLineEl = $state<HTMLDivElement | null>(null);

@@ -5,7 +5,7 @@
 	import { resolvePollingIntervalForScope } from '$lib/shared/pollingSettings';
 	import { tasksRepo, type UserSummary } from '$lib/data/tasks/repo';
 
-	let { showBackLink = true } = $props<{ showBackLink?: boolean }>();
+	let { showBackLink = true }: { showBackLink?: boolean } = $props();
 	const DEFAULT_ADMIN_SYNC_POLL_INTERVAL_MS = resolvePollIntervalMs(
 		20_000,
 		'VITE_ADMIN_SYNC_POLL_INTERVAL_MS',
