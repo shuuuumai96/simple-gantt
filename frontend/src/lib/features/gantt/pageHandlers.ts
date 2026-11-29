@@ -18,6 +18,7 @@ import {
 	runTaskExportWorkflow,
 	runTaskImportWorkflow
 } from './actionWorkflows';
+import { addDays, toIsoDate } from './date';
 import type { TaskImportRow } from './import';
 import { handleResultByKind } from './resultHandlers';
 import {
@@ -114,6 +115,7 @@ export type GanttPageHandlers = {
 	cancelPendingImport: () => void;
 	createMissingUsersAndContinue: () => Promise<void>;
 	createAssigneeInModal: (name: string) => Promise<void>;
+	quickCreateTask: (title: string) => Promise<void>;
 	reorderTasks: (sourceTaskId: string, targetTaskId: string) => Promise<void>;
 	openCreateModal: () => void;
 	openEditModal: (task?: Task) => void;
@@ -296,6 +298,39 @@ export function createGanttPageHandlers(params: {
 				});
 			} catch (error) {
 				state.setFormError(error instanceof Error ? error.message : '担当者の追加に失敗しました。');
+			}
+		},
+
+		async quickCreateTask(title: string): Promise<void> {
+			const trimmed = title.trim();
+			if (!trimmed) {
+				return;
+			}
+			const { selectedProjectId } = state.read();
+			if (!selectedProjectId) {
+				state.setActionError('プロジェクトを選択してください。');
+				return;
+			}
+
+			clearUndoAction();
+			state.setActionError('');
+			state.setActionSuccess('');
+			try {
+				const today = toIsoDate(new Date());
+				const created = await deps.store.create(selectedProjectId, {
+					title: trimmed,
+					note: '',
+					startDate: today,
+					endDate: addDays(today, 3),
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: []
+				});
+				state.setSelectedTaskId(created.id);
+			} catch (error) {
+				state.setActionError(
+					error instanceof Error ? error.message : 'タスクの作成に失敗しました。'
+				);
 			}
 		},
 

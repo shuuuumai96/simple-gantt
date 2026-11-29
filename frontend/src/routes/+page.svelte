@@ -6,9 +6,10 @@
 	import MembersModal from '$lib/components/gantt/MembersModal.svelte';
 	import PendingImportAlert from '$lib/components/gantt/PendingImportAlert.svelte';
 	import ProjectsModal from '$lib/components/gantt/ProjectsModal.svelte';
-	import TaskFiltersBar from '$lib/components/gantt/TaskFiltersBar.svelte';
+	import SettingsModal from '$lib/components/gantt/SettingsModal.svelte';
+	import TaskInspector from '$lib/components/gantt/TaskInspector.svelte';
 	import TaskListPane from '$lib/components/gantt/TaskListPane.svelte';
-	import TaskModal from '$lib/components/gantt/TaskModal.svelte';
+	import WorkspaceSidebar from '$lib/components/gantt/WorkspaceSidebar.svelte';
 	import { type ModalMode } from '$lib/features/gantt/actions';
 	import type { TaskImportRow } from '$lib/features/gantt/import';
 	import type { TaskFilters } from '$lib/features/gantt/filterStorage';
@@ -35,6 +36,7 @@
 
 	const FILTERS_STORAGE_KEY = 'simple-gantt:task-filters:v1';
 	const PROJECT_STORAGE_KEY = 'simple-gantt:selected-project:v1';
+	const SIDEBAR_STORAGE_KEY = 'simple-gantt:sidebar-collapsed:v1';
 	const DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS = resolvePollIntervalMs(
 		15_000,
 		'VITE_GANTT_SYNC_POLL_INTERVAL_MS',
@@ -71,6 +73,9 @@
 	let isModalOpen = $state(false);
 	let isMembersModalOpen = $state(false);
 	let isProjectsModalOpen = $state(false);
+	let isSettingsModalOpen = $state(false);
+	let isSidebarCollapsed = $state(false);
+	let isMobileSidebarOpen = $state(false);
 	let modalMode = $state<ModalMode>('create');
 	let taskForm = $state<TaskFormInput>({ ...EMPTY_TASK_FORM });
 	let editingTaskId = $state<string | null>(null);
@@ -123,10 +128,36 @@
 		return [...activeUsers, ...extraUsers];
 	});
 
+	const taskCountByUserId = $derived.by(() => {
+		const counts: Record<string, number> = {};
+		for (const task of orderedTasks) {
+			for (const assigneeId of task.assigneeIds) {
+				counts[assigneeId] = (counts[assigneeId] ?? 0) + 1;
+			}
+		}
+		return counts;
+	});
+	const unassignedTaskCount = $derived.by(
+		() => orderedTasks.filter((task) => task.assigneeIds.length === 0).length
+	);
+	const projectAssigneeIds = $derived.by(
+		() => new Set(orderedTasks.flatMap((task) => task.assigneeIds))
+	);
+
 	const taskListPaneWidth = $derived(listColumnWidths.reduce((total, width) => total + width, 0));
+
+	function setSidebarCollapsed(nextCollapsed: boolean): void {
+		isSidebarCollapsed = nextCollapsed;
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem(SIDEBAR_STORAGE_KEY, nextCollapsed ? '1' : '0');
+		}
+	}
 
 	onMount(() => {
 		actionError = '';
+		if (typeof localStorage !== 'undefined') {
+			isSidebarCollapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+		}
 		return mountGanttPageLifecycle({
 			store: tasksStore,
 			refreshProject: (projectId) => tasksStore.refresh(projectId),
@@ -135,7 +166,12 @@
 			defaultSyncPollIntervalMs: DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS,
 			getSyncState: () => ({
 				selectedProjectId,
-				isSubmitting: isSubmitting || isModalOpen || isMembersModalOpen || isProjectsModalOpen,
+				isSubmitting:
+					isSubmitting ||
+					isModalOpen ||
+					isMembersModalOpen ||
+					isProjectsModalOpen ||
+					isSettingsModalOpen,
 				isInitialized: isInitialLoadCompleted
 			}),
 			onTaskFiltersRestored: (filters) => (taskFilters = { ...filters }),
@@ -272,6 +308,7 @@
 		cancelPendingImport,
 		createMissingUsersAndContinue,
 		createAssigneeInModal,
+		quickCreateTask,
 		reorderTasks,
 		openCreateModal,
 		openEditModal,
@@ -331,54 +368,67 @@
 			emptyTaskForm: EMPTY_TASK_FORM
 		}
 	});
+
+	async function handleDeleteFromInspector(): Promise<void> {
+		await deleteSelectedTask();
+		closeModal();
+	}
 </script>
 
-<div class="h-screen overflow-hidden bg-slate-100 text-slate-800 select-none">
-	<div class="flex h-full flex-col">
+<div class="flex h-screen overflow-hidden bg-white text-zinc-900 select-none">
+	<WorkspaceSidebar
+		{projects}
+		{selectedProjectId}
+		activeMemberCount={activeUsers.length}
+		isCollapsed={isSidebarCollapsed}
+		isMobileOpen={isMobileSidebarOpen}
+		onSelectProject={(projectId) => void changeProject(projectId)}
+		onOpenProjects={() => (isProjectsModalOpen = true)}
+		onOpenMembers={() => (isMembersModalOpen = true)}
+		onOpenSettings={() => (isSettingsModalOpen = true)}
+		onToggleCollapse={() => setSidebarCollapsed(!isSidebarCollapsed)}
+		onCloseMobile={() => (isMobileSidebarOpen = false)}
+	/>
+
+	<div class="flex min-w-0 flex-1 flex-col overflow-hidden">
 		<GanttToolbar
-			{zoom}
-			{projects}
-			{selectedProjectId}
-			activeUserCount={activeUsers.length}
-			{isListColumnAuto}
-			hasSelectedTask={Boolean(selectedTask)}
-			hasUndoableChange={lastUndoAction !== null}
-			onProjectChange={(projectId) => void changeProject(projectId)}
-			onOpenProjects={() => (isProjectsModalOpen = true)}
-			onOpenMembers={() => (isMembersModalOpen = true)}
-			onCreate={openCreateModal}
-			onEdit={() => openEditModal()}
-			onDelete={deleteSelectedTask}
-			onJumpToToday={jumpToToday}
-			onAutoFit={autoFitListColumns}
-			onUndo={() => void undoLastChange()}
-			onImport={(file) => void importTasks(file)}
-			importDisabled={selectedProjectId.length === 0 || pendingMissingAssigneeNames.length > 0}
-			{isImporting}
-			onExport={(format) => void exportTasks(format)}
-			exportDisabled={!canExportTasks}
-			{isExporting}
-			{isUndoing}
-			onZoomChange={setZoom}
-		/>
-		<TaskFiltersBar
+			selectedProjectName={selectedProject?.name ?? ''}
+			totalTasks={orderedTasks.length}
+			matchedTasks={visibleTasks.length}
+			{overdueCount}
 			users={filterableUsers}
+			{taskCountByUserId}
+			unassignedCount={unassignedTaskCount}
 			query={taskFilters.query}
 			assignee={taskFilters.assignee}
 			status={taskFilters.status}
 			rangeStart={taskFilters.rangeStart}
 			rangeEnd={taskFilters.rangeEnd}
-			total={orderedTasks.length}
-			matched={visibleTasks.length}
-			{overdueCount}
-			hasActive={hasActiveFilters}
+			{zoom}
+			{hasActiveFilters}
+			hasProject={selectedProjectId.length > 0 && projects.length > 0}
+			{isSidebarCollapsed}
+			importDisabled={selectedProjectId.length === 0 || pendingMissingAssigneeNames.length > 0}
+			{isImporting}
+			exportDisabled={!canExportTasks}
+			{isExporting}
+			onOpenMobileSidebar={() => (isMobileSidebarOpen = true)}
+			onExpandSidebar={() => setSidebarCollapsed(false)}
 			onQueryChange={(value) => (taskFilters.query = value)}
 			onAssigneeChange={(value) => (taskFilters.assignee = value)}
 			onStatusChange={(value) => (taskFilters.status = value)}
 			onRangeStartChange={(value) => (taskFilters.rangeStart = value)}
 			onRangeEndChange={(value) => (taskFilters.rangeEnd = value)}
-			onReset={resetFilters}
+			onResetFilters={resetFilters}
+			onJumpToToday={jumpToToday}
+			onZoomChange={setZoom}
+			onCreate={openCreateModal}
+			onImport={(file) => void importTasks(file)}
+			onExport={(format) => void exportTasks(format)}
+			onAutoFit={autoFitListColumns}
+			onOpenSettings={() => (isSettingsModalOpen = true)}
 		/>
+
 		<ActionFeedbackBanner {actionError} {actionSuccess} />
 		{#if pendingMissingAssigneeNames.length > 0}
 			<PendingImportAlert
@@ -390,15 +440,16 @@
 			/>
 		{/if}
 
-		<main class="min-h-0 flex-1 overflow-auto">
+		<main class="min-h-0 flex-1 overflow-auto bg-white">
 			<div
-				class="grid min-h-full min-w-0 grid-cols-1 lg:grid-cols-[var(--task-pane-width)_minmax(0,1fr)]"
+				class="grid min-h-full min-w-0 grid-cols-1 content-start lg:grid-cols-[var(--task-pane-width)_minmax(0,1fr)] lg:content-stretch"
 				style={`--task-pane-width: ${taskListPaneWidth}px;`}
 			>
 				<TaskListPane
 					tasks={visibleTasks}
 					totalTasks={orderedTasks.length}
 					isFiltered={hasActiveFilters}
+					hasProject={selectedProjectId.length > 0 && projects.length > 0}
 					{selectedTaskId}
 					{getDisplayStart}
 					{getDisplayEnd}
@@ -408,6 +459,7 @@
 					columnWidths={listColumnWidths}
 					onSelect={selectTask}
 					onEdit={openEditModal}
+					onQuickCreate={quickCreateTask}
 					onReorder={reorderTasks}
 					onColumnWidthsChange={setListColumnWidths}
 				/>
@@ -429,7 +481,34 @@
 		</main>
 	</div>
 
-	<TaskModal
+	{#if lastUndoAction !== null}
+		<div
+			class="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 shadow-lg"
+			role="status"
+			aria-live="polite"
+		>
+			<span>日程を更新しました</span>
+			<button
+				type="button"
+				class="rounded-md bg-teal-600 px-3 py-1 text-sm font-medium text-white transition hover:bg-teal-500 disabled:opacity-45"
+				onclick={() => void undoLastChange()}
+				disabled={isUndoing}
+				title="直前の変更を元に戻す"
+			>
+				{isUndoing ? '戻し中...' : '元に戻す'}
+			</button>
+			<button
+				type="button"
+				class="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+				onclick={() => (lastUndoAction = null)}
+				aria-label="通知を閉じる"
+			>
+				<i class="bi bi-x text-base" aria-hidden="true"></i>
+			</button>
+		</div>
+	{/if}
+
+	<TaskInspector
 		open={isModalOpen}
 		mode={modalMode}
 		title={taskForm.title}
@@ -438,6 +517,7 @@
 		endDate={taskForm.endDate}
 		progress={taskForm.progress}
 		{users}
+		{projectAssigneeIds}
 		tasks={orderedTasks}
 		currentTaskId={editingTaskId}
 		assigneeIds={taskForm.assigneeIds}
@@ -446,6 +526,7 @@
 		{isSubmitting}
 		onClose={closeModal}
 		onSubmit={submitTask}
+		onDelete={() => void handleDeleteFromInspector()}
 		onTitleChange={(value) => (taskForm.title = value)}
 		onNoteChange={(value) => (taskForm.note = value)}
 		onStartDateChange={(value) => (taskForm.startDate = value)}
@@ -467,4 +548,6 @@
 		onClose={() => (isProjectsModalOpen = false)}
 		onChanged={handleProjectsChanged}
 	/>
+
+	<SettingsModal open={isSettingsModalOpen} onClose={() => (isSettingsModalOpen = false)} />
 </div>

@@ -15,14 +15,25 @@
 	type TimelineCell = {
 		date: string;
 		weekend: boolean;
+		dayOfMonthLabel: string;
 		dayLabel: string;
-		weekLabel: string;
 	};
 	type MonthSegment = {
 		key: string;
 		label: string;
+		left: number;
 		width: number;
 		showLabel: boolean;
+	};
+	type WeekSegment = {
+		key: string;
+		startDate: string;
+		label: string;
+		shortLabel: string;
+		left: number;
+		width: number;
+		showLabel: boolean;
+		containsToday: boolean;
 	};
 	type DragState = {
 		pointerId: number;
@@ -57,10 +68,12 @@
 	};
 
 	const TIMELINE_PADDING_DAYS = 3;
-	const TASK_ROW_HEIGHT = 56;
-	const TASK_BAR_CENTER_Y = 28;
+	const TASK_ROW_HEIGHT = 52;
+	const TASK_BAR_CENTER_Y = 26;
 	const LINK_BEND_OFFSET = 14;
-	const MONTH_LABEL_MIN_WIDTH = 64;
+	const MONTH_LABEL_MIN_WIDTH = 56;
+	const WEEK_LABEL_MIN_WIDTH = 34;
+	const EXTERNAL_LABEL_THRESHOLD = 72;
 
 	type Props = {
 		tasks: Task[];
@@ -94,6 +107,7 @@
 
 	let timelineScrollEl = $state<HTMLDivElement | null>(null);
 	let todayLineEl = $state<HTMLDivElement | null>(null);
+	let viewportWidth = $state(0);
 	let isPanning = $state(false);
 	let panPointerId = $state<number | null>(null);
 	let panStartX = 0;
@@ -110,6 +124,7 @@
 		}
 		return 6;
 	});
+
 	const timelineStart = $derived.by(() => {
 		const today = toIsoDate(new Date());
 		if (tasks.length === 0) {
@@ -134,26 +149,32 @@
 		return addDays(maxEnd, TIMELINE_PADDING_DAYS);
 	});
 
-	const totalDays = $derived(Math.max(1, diffDays(timelineStart, timelineEnd) + 1));
+	const totalDays = $derived.by(() => {
+		const naturalDays = Math.max(1, diffDays(timelineStart, timelineEnd) + 1);
+		const minDaysForViewport = viewportWidth > 0 ? Math.floor(viewportWidth / dayWidth) : 0;
+		return Math.max(naturalDays, minDaysForViewport);
+	});
+
 	const timelineWidth = $derived(totalDays * dayWidth);
 	const timelineCursor = $derived(isPanning ? 'cursor-grabbing' : 'cursor-grab');
+	const todayDate = $derived(toIsoDate(new Date()));
 
 	const timelineCells = $derived.by(() => {
 		const cells: TimelineCell[] = [];
 		for (let offset = 0; offset < totalDays; offset += 1) {
 			const date = addDays(timelineStart, offset);
 			const parsedDate = fromIsoDate(date);
-			const isWeekStart = parsedDate.getUTCDay() === 1;
 
 			cells.push({
 				date,
 				weekend: isWeekend(parsedDate),
-				dayLabel: formatDay(parsedDate),
-				weekLabel: isWeekStart ? formatDay(parsedDate) : ''
+				dayOfMonthLabel: String(parsedDate.getUTCDate()),
+				dayLabel: formatDay(parsedDate)
 			});
 		}
 		return cells;
 	});
+
 	const monthSegments = $derived.by(() => {
 		const segments: MonthSegment[] = [];
 		if (timelineCells.length === 0) {
@@ -178,11 +199,13 @@
 
 			const spanDays = index - startIndex;
 			const monthText = String(activeMonth).padStart(2, '0');
+			const width = spanDays * dayWidth;
 			segments.push({
 				key: `${activeYear}-${monthText}-${startIndex}`,
 				label: `${activeYear}-${monthText}`,
-				width: spanDays * dayWidth,
-				showLabel: spanDays * dayWidth >= MONTH_LABEL_MIN_WIDTH
+				left: startIndex * dayWidth,
+				width,
+				showLabel: width >= MONTH_LABEL_MIN_WIDTH
 			});
 
 			startIndex = index;
@@ -195,7 +218,47 @@
 		return segments;
 	});
 
-	const todayDate = $derived(toIsoDate(new Date()));
+	const weekSegments = $derived.by(() => {
+		const segments: WeekSegment[] = [];
+		if (timelineCells.length === 0) {
+			return segments;
+		}
+
+		let startIndex = 0;
+		let containsToday = timelineCells[0].date === todayDate;
+
+		for (let index = 1; index <= timelineCells.length; index += 1) {
+			const isBoundary = index === timelineCells.length;
+			const isMonday = !isBoundary && fromIsoDate(timelineCells[index].date).getUTCDay() === 1;
+
+			if (!isBoundary && !isMonday) {
+				if (timelineCells[index].date === todayDate) {
+					containsToday = true;
+				}
+				continue;
+			}
+
+			const spanDays = index - startIndex;
+			const startCell = timelineCells[startIndex];
+			const width = spanDays * dayWidth;
+			segments.push({
+				key: `${startCell.date}-${startIndex}`,
+				startDate: startCell.date,
+				label: startCell.dayLabel,
+				shortLabel: startCell.dayOfMonthLabel,
+				left: startIndex * dayWidth,
+				width,
+				showLabel: width >= WEEK_LABEL_MIN_WIDTH,
+				containsToday
+			});
+
+			startIndex = index;
+			containsToday = !isBoundary && timelineCells[index].date === todayDate;
+		}
+
+		return segments;
+	});
+
 	const todayOffset = $derived(diffDays(timelineStart, todayDate) * dayWidth);
 	const showTodayLine = $derived(todayOffset >= 0 && todayOffset <= timelineWidth);
 
@@ -232,7 +295,11 @@
 	}
 
 	const rowsHeight = $derived(tasks.length * TASK_ROW_HEIGHT);
+
 	const weekendBands = $derived.by(() => {
+		if (zoom === 'month') {
+			return [];
+		}
 		const bands: WeekendBand[] = [];
 		let activeStartIndex = -1;
 
@@ -265,10 +332,12 @@
 
 		return bands;
 	});
-	const timelineGridStyle = $derived.by(() => {
+
+	const dayGridStyle = $derived.by(() => {
 		const borderOffset = Math.max(dayWidth - 1, 0);
-		return `background-image: repeating-linear-gradient(to right, transparent 0, transparent ${borderOffset}px, rgb(226 232 240 / 0.95) ${borderOffset}px, rgb(226 232 240 / 0.95) ${dayWidth}px);`;
+		return `background-image: repeating-linear-gradient(to right, transparent 0, transparent ${borderOffset}px, rgb(228 228 231 / 0.85) ${borderOffset}px, rgb(228 228 231 / 0.85) ${dayWidth}px);`;
 	});
+
 	const taskGeometryById = $derived.by(() => {
 		const geometryById: Record<string, TaskGeometry> = {};
 		for (const task of tasks) {
@@ -288,6 +357,22 @@
 			};
 		}
 		return geometryById;
+	});
+
+	const outgoingDependencyByTaskId = $derived.by(() => {
+		const visibleTaskIdMap: Record<string, boolean> = {};
+		for (const task of tasks) {
+			visibleTaskIdMap[task.id] = true;
+		}
+		const outgoing: Record<string, boolean> = {};
+		for (const task of tasks) {
+			for (const predecessorId of task.predecessorTaskIds) {
+				if (visibleTaskIdMap[predecessorId]) {
+					outgoing[predecessorId] = true;
+				}
+			}
+		}
+		return outgoing;
 	});
 
 	const dependencyLinks = $derived.by(() => {
@@ -343,34 +428,43 @@
 		return links;
 	});
 
-	function getTaskBarClass(taskId: string, violation: boolean, overdue: boolean): string {
+	function getTaskBarClass(task: Task, violation: boolean, overdue: boolean): string {
+		const isSelected = task.id === selectedTaskId;
 		if (violation) {
-			const base =
-				taskId === selectedTaskId
-					? 'border-rose-500 bg-rose-100 text-rose-900 shadow-[0_0_0_1px_rgba(244,63,94,0.35)]'
-					: 'border-rose-400 bg-rose-50 text-rose-900';
+			const base = isSelected
+				? 'border-rose-600 bg-rose-100 text-rose-950 ring-1 ring-rose-500/30'
+				: 'border-rose-400 bg-rose-50 text-rose-950 hover:border-rose-500';
 			return overdue ? `${base} ring-1 ring-amber-400/80` : base;
 		}
 
 		if (overdue) {
-			return taskId === selectedTaskId
-				? 'border-amber-500 bg-amber-100 text-amber-950 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]'
-				: 'border-amber-400 bg-amber-50 text-amber-900';
+			return isSelected
+				? 'border-amber-600 bg-amber-100 text-amber-950 ring-1 ring-amber-500/30'
+				: 'border-amber-400 bg-amber-50 text-amber-950 hover:border-amber-500';
 		}
 
-		return taskId === selectedTaskId
-			? 'border-amber-500 bg-sky-100 text-slate-900 shadow-[0_0_0_1px_rgba(245,158,11,0.35)]'
-			: 'border-sky-400 bg-sky-50 text-slate-800';
+		if (task.progress >= 100) {
+			return isSelected
+				? 'border-emerald-700 bg-emerald-100 text-emerald-950 ring-1 ring-emerald-600/25'
+				: 'border-emerald-500/70 bg-emerald-50 text-emerald-950 hover:border-emerald-600';
+		}
+
+		return isSelected
+			? 'border-teal-700 bg-teal-100 text-teal-950 ring-1 ring-teal-700/25'
+			: 'border-teal-600/50 bg-teal-50 text-teal-950 hover:border-teal-700/75';
 	}
 
-	function getTaskProgressClass(violation: boolean, overdue: boolean): string {
+	function getTaskProgressClass(task: Task, violation: boolean, overdue: boolean): string {
 		if (violation) {
-			return 'bg-rose-500/30';
+			return 'bg-rose-500/25';
 		}
 		if (overdue) {
-			return 'bg-amber-500/35';
+			return 'bg-amber-500/25';
 		}
-		return 'bg-sky-500/35';
+		if (task.progress >= 100) {
+			return 'bg-emerald-600/20';
+		}
+		return 'bg-teal-600/22';
 	}
 
 	function getTaskTitle(
@@ -480,46 +574,70 @@
 	onpointercancel={handleGlobalPointerUp}
 />
 
-<section class="min-w-0 border-t border-slate-300 bg-white lg:border-t-0">
+<section class="relative min-w-0 bg-white">
 	<div
 		bind:this={timelineScrollEl}
+		bind:clientWidth={viewportWidth}
 		class={`h-full overflow-x-auto overflow-y-hidden ${timelineCursor}`}
 		data-testid="gantt-timeline-scroll"
 		role="presentation"
 		onpointerdown={startTimelinePan}
 	>
 		<div class="relative min-w-full" style={`width: ${timelineWidth}px;`}>
-			<div class="sticky top-0 z-20 border-b border-slate-300 bg-slate-100">
-				{#if zoom === 'month'}
-					<div
-						class="flex h-5 border-b border-slate-300/90 bg-slate-200/90"
-						data-testid="month-header-band"
-					>
-						{#each monthSegments as segment (segment.key)}
+			<div class="sticky top-0 z-20 border-b border-zinc-200 bg-[#fafafa]">
+				<div
+					class="flex h-6 border-b border-zinc-200/80 bg-zinc-100/70"
+					data-testid="month-header-band"
+				>
+					{#each monthSegments as segment (segment.key)}
+						<div
+							class="flex shrink-0 items-center justify-center overflow-hidden border-r border-zinc-200 px-1.5 text-xs font-semibold text-zinc-700 tabular-nums"
+							style={`width: ${segment.width}px;`}
+							title={segment.label}
+						>
+							{#if segment.showLabel}
+								<span class="truncate">{segment.label}</span>
+							{/if}
+						</div>
+					{/each}
+				</div>
+
+				<div class="flex h-7">
+					{#if zoom === 'day'}
+						{#each timelineCells as cell (cell.date)}
 							<div
-								class="flex shrink-0 items-center justify-center overflow-hidden border-r border-slate-300 px-1 text-[11px] font-semibold text-slate-800"
+								class={`flex shrink-0 items-center justify-center border-r border-zinc-200/75 text-xs font-medium tabular-nums ${
+									cell.date === todayDate
+										? 'bg-teal-50 font-bold text-teal-800'
+										: cell.weekend
+											? 'bg-zinc-100/80 text-zinc-500'
+											: 'text-zinc-600'
+								}`}
+								style={`width: ${dayWidth}px;`}
+								title={cell.date}
+							>
+								<span>{cell.dayOfMonthLabel}</span>
+							</div>
+						{/each}
+					{:else}
+						{#each weekSegments as segment (segment.key)}
+							<div
+								class={`flex shrink-0 items-center justify-center overflow-hidden border-r border-zinc-200/80 px-1 text-xs font-medium tabular-nums ${
+									segment.containsToday
+										? 'bg-teal-50/70 font-semibold text-teal-800'
+										: 'text-zinc-600'
+								}`}
 								style={`width: ${segment.width}px;`}
-								title={segment.label}
+								title={segment.startDate}
 							>
 								{#if segment.showLabel}
-									<span class="truncate">{segment.label}</span>
+									<span class="truncate">
+										{zoom === 'week' ? segment.label : segment.shortLabel}
+									</span>
 								{/if}
 							</div>
 						{/each}
-					</div>
-				{/if}
-				<div class={`flex ${zoom === 'month' ? 'h-5' : 'h-10'}`}>
-					{#each timelineCells as cell (cell.date)}
-						<div
-							class={`flex shrink-0 items-end justify-center border-r border-slate-300 pb-1 text-[11px] font-medium ${
-								cell.weekend ? 'bg-slate-200 text-slate-800' : 'text-slate-800'
-							}`}
-							style={`width: ${dayWidth}px;`}
-							title={cell.date}
-						>
-							<span>{zoom === 'day' ? cell.dayLabel : cell.weekLabel}</span>
-						</div>
-					{/each}
+					{/if}
 				</div>
 			</div>
 
@@ -527,11 +645,34 @@
 				<div class="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
 					{#each weekendBands as band (band.key)}
 						<div
-							class="absolute inset-y-0 bg-slate-100/70"
+							class={`absolute inset-y-0 ${zoom === 'week' ? 'bg-zinc-100/40' : 'bg-zinc-100/55'}`}
 							style={`left: ${band.left}px; width: ${band.width}px;`}
 						></div>
 					{/each}
-					<div class="absolute inset-0" style={timelineGridStyle}></div>
+
+					{#if zoom === 'day'}
+						<div class="absolute inset-0" style={dayGridStyle}></div>
+					{:else if zoom === 'week'}
+						{#each weekSegments as segment (segment.key)}
+							<div
+								class="absolute inset-y-0 border-r border-zinc-200/80"
+								style={`left: ${segment.left}px; width: ${segment.width}px;`}
+							></div>
+						{/each}
+					{:else}
+						{#each weekSegments as segment (segment.key)}
+							<div
+								class="absolute inset-y-0 border-r border-zinc-100"
+								style={`left: ${segment.left}px; width: ${segment.width}px;`}
+							></div>
+						{/each}
+						{#each monthSegments as segment (segment.key)}
+							<div
+								class="absolute inset-y-0 border-r border-zinc-200/90"
+								style={`left: ${segment.left}px; width: ${segment.width}px;`}
+							></div>
+						{/each}
+					{/if}
 				</div>
 
 				<div class="relative z-10">
@@ -539,18 +680,21 @@
 						{@const taskGeometry = taskGeometryById[task.id]}
 						{@const taskLeft = taskGeometry?.left ?? 0}
 						{@const taskWidth = taskGeometry?.width ?? 10}
+						{@const taskRight = taskGeometry?.right ?? taskLeft + taskWidth}
 						{@const assigneeSummary = taskGeometry?.assigneeSummary ?? getAssigneeSummary(task)}
 						{@const hasViolation =
 							taskGeometry?.dependencyViolation ?? hasDependencyViolation(task)}
 						{@const isOverdue = taskGeometry?.overdue ?? isTaskOverdue(task)}
+						{@const useExternalLabel = taskWidth < EXTERNAL_LABEL_THRESHOLD}
+						{@const hasOutgoingLink = Boolean(outgoingDependencyByTaskId[task.id])}
 						<div
-							class={`relative h-14 border-b border-slate-200 ${
-								task.id === selectedTaskId ? 'bg-sky-50/70' : ''
+							class={`relative h-13 border-b border-zinc-200/70 ${
+								task.id === selectedTaskId ? 'bg-teal-50/45' : ''
 							}`}
 						>
 							<button
 								type="button"
-								class={`absolute top-3 z-20 h-8 overflow-hidden rounded-md border text-left ${getTaskBarClass(task.id, hasViolation, isOverdue)}`}
+								class={`group absolute top-2 z-20 h-9 overflow-hidden rounded-md border text-left transition-colors ${getTaskBarClass(task, hasViolation, isOverdue)}`}
 								data-no-pan="true"
 								style={`left: ${taskLeft}px; width: ${taskWidth}px;`}
 								title={getTaskTitle(task, assigneeSummary, hasViolation, isOverdue)}
@@ -559,23 +703,38 @@
 								onpointerdown={(event) => beginTaskDrag(event, task, 'move')}
 							>
 								<span
-									class={`absolute inset-y-0 left-0 ${getTaskProgressClass(hasViolation, isOverdue)}`}
+									class={`absolute inset-y-0 left-0 ${getTaskProgressClass(task, hasViolation, isOverdue)}`}
 									style={`width: ${task.progress}%;`}
 								></span>
 								<span
-									class="absolute inset-y-0 left-0 w-2 cursor-col-resize border-r border-slate-400/30 bg-white/40"
+									class="absolute inset-y-0 left-0 w-2 cursor-col-resize border-r border-zinc-900/10 bg-white/30 opacity-0 transition group-hover:opacity-100"
 									role="presentation"
 									data-no-pan="true"
 									onpointerdown={(event) => beginTaskDrag(event, task, 'resize-start')}
 								></span>
 								<span
-									class="absolute inset-y-0 right-0 w-2 cursor-col-resize border-l border-slate-400/30 bg-white/40"
+									class="absolute inset-y-0 right-0 w-2 cursor-col-resize border-l border-zinc-900/10 bg-white/30 opacity-0 transition group-hover:opacity-100"
 									role="presentation"
 									data-no-pan="true"
 									onpointerdown={(event) => beginTaskDrag(event, task, 'resize-end')}
 								></span>
-								<span class="relative block truncate px-3 text-xs font-semibold">{task.title}</span>
+								{#if useExternalLabel}
+									<span class="sr-only">{task.title}</span>
+								{:else}
+									<span class="relative block truncate px-2.5 text-[13px] font-medium">
+										{task.title}
+									</span>
+								{/if}
 							</button>
+
+							{#if useExternalLabel}
+								<span
+									class="pointer-events-none absolute top-1/2 z-16 -translate-y-1/2 text-[13px] font-medium whitespace-nowrap text-zinc-700"
+									style={`left: ${taskRight + (hasOutgoingLink ? 20 : 8)}px;`}
+								>
+									{task.title}
+								</span>
+							{/if}
 						</div>
 					{/each}
 				</div>
@@ -591,14 +750,14 @@
 							<path
 								d={link.path}
 								fill="none"
-								stroke={link.isViolation ? 'rgb(225 29 72 / 0.8)' : 'rgb(71 85 105 / 0.75)'}
+								stroke={link.isViolation ? 'rgb(225 29 72 / 0.85)' : 'rgb(113 113 122 / 0.75)'}
 								stroke-width="1.5"
 								stroke-linejoin="round"
 								stroke-linecap="round"
 							/>
 							<polygon
 								points={link.arrowPoints}
-								fill={link.isViolation ? 'rgb(225 29 72 / 0.8)' : 'rgb(71 85 105 / 0.75)'}
+								fill={link.isViolation ? 'rgb(225 29 72 / 0.85)' : 'rgb(113 113 122 / 0.75)'}
 							/>
 						{/each}
 					</svg>
@@ -607,7 +766,7 @@
 				{#if showTodayLine}
 					<div
 						bind:this={todayLineEl}
-						class="pointer-events-none absolute inset-y-0 z-18 w-0.5 bg-orange-500"
+						class="pointer-events-none absolute inset-y-0 z-18 w-0.5 bg-teal-700"
 						data-testid="gantt-today-line"
 						style={`left: ${todayOffset}px;`}
 					></div>

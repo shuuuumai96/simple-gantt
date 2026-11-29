@@ -336,7 +336,7 @@ const PROJECT_STORAGE_KEY = 'simple-gantt:selected-project:v1';
 
 async function renderPage(): Promise<void> {
 	render(Page);
-	await expect.element(page.getByRole('combobox', { name: 'Project' })).toBeInTheDocument();
+	await expect.element(page.getByText('Simple Gantt')).toBeInTheDocument();
 	await expect.element(page.getByTitle('要件確認', { exact: true })).toBeInTheDocument();
 }
 
@@ -376,38 +376,44 @@ describe('/+page.svelte', () => {
 		vi.useRealTimers();
 	});
 
-	it('should render toolbar controls', async () => {
+	it('should render workspace sidebar, toolbar, and timeline controls', async () => {
 		await renderPage();
-		await expect.element(page.getByRole('combobox', { name: 'Project' })).toBeInTheDocument();
+		await expect.element(page.getByText('Simple Gantt')).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('heading', { name: 'Default Project' }))
+			.toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'タスク追加' })).toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: '編集' })).toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: '取込' })).toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: '出力' })).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'フィルタ' })).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: 'その他の操作' })).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: '今日' })).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Day' })).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Week' })).toBeInTheDocument();
 		await expect.element(page.getByRole('button', { name: 'Month' })).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: /メンバー管理/ })).toBeInTheDocument();
+		await expect.element(page.getByText('4名')).toBeInTheDocument();
+		await expect.element(page.getByRole('button', { name: '設定' })).toBeInTheDocument();
+	});
+
+	it('should open overflow menu and show import/export/settings options', async () => {
+		await renderPage();
+
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+
 		await expect
-			.element(page.getByRole('button', { name: 'プロジェクト管理' }))
+			.element(page.getByRole('menuitem', { name: 'CSV / XLSX 取込' }))
 			.toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: 'メンバー (4)' })).toBeInTheDocument();
-		await expect.element(page.getByRole('link', { name: '設定' })).toBeInTheDocument();
+		await expect.element(page.getByRole('menuitem', { name: 'CSV 出力' })).toBeInTheDocument();
+		await expect.element(page.getByRole('menuitem', { name: 'XLSX 出力' })).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('menuitem', { name: '列幅を自動調整' }))
+			.toBeInTheDocument();
+		await expect.element(page.getByRole('menuitem', { name: '同期間隔設定' })).toBeInTheDocument();
 	});
 
-	it('should open export menu and show csv/xlsx options', async () => {
+	it('should switch project from sidebar and update visible task rows', async () => {
 		await renderPage();
 
-		await page.getByRole('button', { name: '出力' }).click();
-
-		await expect.element(page.getByRole('button', { name: 'CSV' })).toBeInTheDocument();
-		await expect.element(page.getByRole('button', { name: 'XLSX' })).toBeInTheDocument();
-	});
-
-	it('should switch project and update visible task rows', async () => {
-		await renderPage();
-
-		const projectSelect = page.getByRole('combobox', { name: 'Project' });
-		await projectSelect.selectOptions('project-mobile');
+		await page.getByRole('button', { name: 'Mobile App' }).click();
 
 		await expect.element(page.getByTitle('API接続', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByTitle('結合確認', { exact: true })).toBeInTheDocument();
@@ -420,9 +426,7 @@ describe('/+page.svelte', () => {
 		render(Page);
 
 		await expect.element(page.getByTitle('API接続', { exact: true })).toBeInTheDocument();
-		await expect
-			.element(page.getByRole('combobox', { name: 'Project' }))
-			.toHaveValue('project-mobile');
+		await expect.element(page.getByRole('heading', { name: 'Mobile App' })).toBeInTheDocument();
 		await expect.element(page.getByTitle('要件確認', { exact: true })).not.toBeInTheDocument();
 	});
 
@@ -449,29 +453,22 @@ describe('/+page.svelte', () => {
 	it('should filter by query and reset to default state', async () => {
 		await renderPage();
 
-		const searchInput = page.getByRole('searchbox', { name: 'Search' });
-		const resetButton = page.getByRole('button', { name: 'リセット' });
-
-		await expect.element(resetButton).toBeDisabled();
-		await expect.element(page.getByText('2 / 2 tasks')).toBeInTheDocument();
+		const searchInput = page.getByRole('searchbox', { name: 'タスクを検索' });
+		await expect.element(page.getByText('2 件')).toBeInTheDocument();
 
 		await searchInput.fill('要件');
 
-		await expect.element(page.getByText('1 / 2 tasks')).toBeInTheDocument();
-		await expect.element(resetButton).toBeEnabled();
-
-		await resetButton.click();
+		await expect.element(page.getByText('1 / 2 件')).toBeInTheDocument();
+		await page.getByRole('button', { name: /フィルタ解除/ }).click();
 
 		await expect.element(searchInput).toHaveValue('');
-		await expect.element(page.getByText('2 / 2 tasks')).toBeInTheDocument();
-		await expect.element(resetButton).toBeDisabled();
+		await expect.element(page.getByText('2 件')).toBeInTheDocument();
 	});
 
 	it('should persist active filters and clear storage when filters are reset', async () => {
 		await renderPage();
 
-		const searchInput = page.getByRole('searchbox', { name: 'Search' });
-		const resetButton = page.getByRole('button', { name: 'リセット' });
+		const searchInput = page.getByRole('searchbox', { name: 'タスクを検索' });
 
 		await searchInput.fill('要件');
 
@@ -487,14 +484,14 @@ describe('/+page.svelte', () => {
 			});
 		});
 
-		await resetButton.click();
+		await page.getByRole('button', { name: /フィルタ解除/ }).click();
 		await expect.element(searchInput).toHaveValue('');
 		await vi.waitFor(() => {
 			expect(localStorage.getItem(FILTERS_STORAGE_KEY)).toBeNull();
 		});
 	});
 
-	it('should open and close create task modal', async () => {
+	it('should open and close create task inspector', async () => {
 		await renderPage();
 
 		await page.getByRole('button', { name: 'タスク追加' }).click();
@@ -505,7 +502,7 @@ describe('/+page.svelte', () => {
 		await noteField.fill('議論メモ');
 		await expect.element(noteField).toHaveValue('議論メモ');
 
-		await page.getByRole('button', { name: 'close' }).click();
+		await page.getByRole('button', { name: '閉じる', exact: true }).click();
 		await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
 	});
 
@@ -568,8 +565,11 @@ describe('/+page.svelte', () => {
 		vi.setSystemTime(new Date('2026-03-01T00:00:00.000Z'));
 		await renderPage();
 
-		await page.getByRole('combobox', { name: 'Assignee' }).selectOptions('user-ito');
-		await page.getByRole('combobox', { name: 'Status' }).selectOptions('complete');
+		await page.getByRole('button', { name: '担当者' }).click();
+		await page.getByRole('option', { name: /伊藤/ }).click();
+
+		await page.getByRole('button', { name: 'フィルタ', exact: true }).click();
+		await page.getByRole('combobox', { name: 'ステータス' }).selectOptions('complete');
 
 		const fromInput = queryInput('input[name="taskFilterRangeStart"]');
 		const toInput = queryInput('input[name="taskFilterRangeEnd"]');
@@ -578,7 +578,7 @@ describe('/+page.svelte', () => {
 		toInput.value = '2026-03-02';
 		toInput.dispatchEvent(new Event('input', { bubbles: true }));
 
-		await expect.element(page.getByText('1 / 2 tasks')).toBeInTheDocument();
+		await expect.element(page.getByText('1 / 2 件')).toBeInTheDocument();
 		await expect.element(page.getByTitle('要件確認', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByTitle('UI実装', { exact: true })).not.toBeInTheDocument();
 
@@ -593,18 +593,19 @@ describe('/+page.svelte', () => {
 		});
 	});
 
-	it('should delete the selected task after confirmation', async () => {
+	it('should delete the selected task from inspector after confirmation', async () => {
 		const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
 		await renderPage();
 
-		await page.getByRole('button', { name: '削除' }).click();
+		await page.getByTitle('要件確認', { exact: true }).click();
+		await page.getByRole('button', { name: 'タスクを削除' }).click();
 
 		expect(confirmSpy).toHaveBeenCalledWith('"要件確認" を削除します。よろしいですか？');
 		await vi.waitFor(async () => {
 			const tasks = await tasksRepo.list('project-default');
 			expect(tasks.some((task) => task.title === '要件確認')).toBe(false);
 		});
-		await expect.element(page.getByText('1 / 1 tasks')).toBeInTheDocument();
+		await expect.element(page.getByText('1 件')).toBeInTheDocument();
 		confirmSpy.mockRestore();
 	});
 
@@ -643,7 +644,8 @@ describe('/+page.svelte', () => {
 			expect(extractPaneWidth(grid.getAttribute('style'))).toBeLessThan(initialWidth);
 		});
 
-		await page.getByRole('button', { name: 'Auto Fit' }).click();
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await page.getByRole('menuitem', { name: '列幅を自動調整' }).click();
 
 		await vi.waitFor(() => {
 			expect(extractPaneWidth(grid.getAttribute('style'))).toBe(initialWidth);
@@ -752,7 +754,7 @@ describe('/+page.svelte', () => {
 				endDate: '2026-03-12'
 			});
 		});
-		await expect.element(undoButton).toBeDisabled();
+		await expect.element(undoButton).not.toBeInTheDocument();
 	});
 
 	it('should cancel a pending import when unknown assignees are detected', async () => {
@@ -868,15 +870,13 @@ describe('/+page.svelte', () => {
 		});
 	});
 
-	it('should open edit modal for selected task and update it in place', async () => {
+	it('should open inspector when clicking a task row and update it in place', async () => {
 		await renderPage();
 
-		const editButton = page.getByRole('button', { name: '編集' });
-		await expect.element(editButton).toBeEnabled();
-		await editButton.click();
+		await page.getByTitle('要件確認', { exact: true }).click();
 
 		await expect.element(page.getByRole('dialog')).toBeInTheDocument();
-		await expect.element(page.getByRole('heading', { name: 'タスク編集' })).toBeInTheDocument();
+		await expect.element(page.getByRole('heading', { name: 'タスク詳細' })).toBeInTheDocument();
 
 		const titleInput = queryInput('input[name="taskTitle"]');
 		const noteInput = queryTextarea('textarea[name="taskNote"]');

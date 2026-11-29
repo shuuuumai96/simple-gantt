@@ -14,7 +14,7 @@ const frontendDir = path.resolve(import.meta.dirname, 'frontend');
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
 	{
-		ignores: ['prettier.config.cjs']
+		ignores: ['prettier.config.cjs', '.agents/**', '.specify/**']
 	},
 	js.configs.recommended,
 	...ts.configs.recommended,

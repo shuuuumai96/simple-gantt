@@ -1,1 +1,69 @@
 @import 'tailwindcss';
+
+:root {
+	--font-sans:
+		'Inter', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'BIZ UDPGothic',
+		'Meiryo', system-ui, -apple-system, sans-serif;
+	--surface-canvas: #ffffff;
+	--surface-sidebar: #f7f7f8;
+	--surface-subtle: #fafafa;
+	--surface-hover: #f1f2f4;
+	--surface-selected: #f0fdfa;
+	--ink-primary: #18181b;
+	--ink-secondary: #52525b;
+	--ink-muted: #71717a;
+	--border-default: #e4e4e7;
+	--border-subtle: #f1f2f4;
+	--border-input: #d4d4d8;
+	--action-primary: #18181b;
+	--action-primary-hover: #27272a;
+	--accent: #0f766e;
+	--accent-strong: #115e59;
+	--accent-soft: #ccfbf1;
+	--accent-tint: #f0fdfa;
+	--accent-border: #5eead4;
+}
+
+@layer base {
+	html {
+		font-family: var(--font-sans);
+		color: var(--ink-primary);
+		background-color: var(--surface-canvas);
+		font-size: 16px;
+		-webkit-font-smoothing: antialiased;
+		text-rendering: optimizeLegibility;
+	}
+
+	body {
+		font-size: 14px;
+		line-height: 1.5;
+		color: var(--ink-primary);
+		background-color: var(--surface-canvas);
+	}
+
+	button:not(:disabled),
+	[role='button']:not([aria-disabled='true']),
+	select:not(:disabled) {
+		cursor: pointer;
+	}
+
+	button:focus-visible,
+	input:focus-visible,
+	select:focus-visible,
+	textarea:focus-visible,
+	a:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

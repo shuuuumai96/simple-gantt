@@ -101,6 +101,7 @@ describe('TaskListPane.svelte', () => {
 		await expect.element(page.getByText('遅延')).toBeInTheDocument();
 		await expect.element(page.getByText('依存違反')).toBeInTheDocument();
 		await expect.element(page.getByTitle('佐藤, 山田')).toBeInTheDocument();
+		await expect.element(page.getByText('佐藤, 山田')).toBeInTheDocument();
 
 		const row = view.container.querySelector('button[draggable="true"]');
 		if (!(row instanceof HTMLButtonElement)) {
@@ -112,6 +113,27 @@ describe('TaskListPane.svelte', () => {
 
 		expect(onSelect).toHaveBeenCalledWith(task.id);
 		expect(onEdit).toHaveBeenCalledWith(task);
+	});
+
+	it('should reveal more assignees as the assignee column widens', async () => {
+		const task = taskFixture({
+			title: '複数担当タスク',
+			assigneeIds: ['佐藤', '山田', '高橋', '鈴木']
+		});
+		const { rerender } = renderTaskListPane({
+			tasks: [task],
+			columnWidths: [220, 110, 112, 112, 132]
+		});
+
+		await expect.element(page.getByText('+3')).toBeInTheDocument();
+
+		await rerender({
+			tasks: [task],
+			columnWidths: [220, 220, 112, 112, 132]
+		});
+
+		await expect.element(page.getByText('佐藤, 山田, 高橋, 鈴木')).toBeInTheDocument();
+		await expect.element(page.getByText('+3')).not.toBeInTheDocument();
 	});
 
 	it('should support drag reorder between task rows', async () => {
@@ -147,11 +169,11 @@ describe('TaskListPane.svelte', () => {
 		});
 		targetRow.dispatchEvent(dragOverEvent);
 		await vi.waitFor(() => {
-			expect(targetRow.className).toContain('bg-sky-100/70');
+			expect(targetRow.className).toContain('bg-teal-50');
 		});
 		targetRow.dispatchEvent(new DragEvent('dragleave', { bubbles: true }));
 		await vi.waitFor(() => {
-			expect(targetRow.className).not.toContain('bg-sky-100/70');
+			expect(targetRow.className).not.toContain('bg-teal-50');
 		});
 		targetRow.dispatchEvent(dragOverEvent);
 		targetRow.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));

@@ -205,7 +205,7 @@
 
 {#if open}
 	<div
-		class="fixed inset-0 z-40 grid place-items-center bg-slate-900/35 p-4"
+		class="fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4"
 		role="presentation"
 		onclick={(event) => {
 			if (event.target === event.currentTarget && !isSubmitting && !pendingDeleteProject) {
@@ -214,34 +214,34 @@
 		}}
 	>
 		<div
-			class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-xl"
+			class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="projects-modal-title"
 		>
-			<div class="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-				<h2 id="projects-modal-title" class="text-base font-semibold text-slate-900">
+			<div class="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+				<h2 id="projects-modal-title" class="text-base font-bold text-zinc-950">
 					プロジェクト管理
 				</h2>
 				<button
 					type="button"
-					class="rounded-md px-2 py-1 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+					class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-45"
 					onclick={onClose}
 					disabled={isSubmitting}
 					aria-label="閉じる"
 				>
-					×
+					<i class="bi bi-x-lg text-sm" aria-hidden="true"></i>
 				</button>
 			</div>
 
-			<div class="flex-1 space-y-4 overflow-y-auto p-5">
-				<form class="flex flex-wrap items-end gap-2" onsubmit={submitCreate}>
-					<label class="grid min-w-48 flex-1 gap-1 text-sm font-semibold text-slate-700">
+			<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+				<form class="flex flex-wrap items-end gap-2.5" onsubmit={submitCreate}>
+					<label class="grid min-w-52 flex-1 gap-1.5 text-sm font-semibold text-zinc-800">
 						<span>新規プロジェクト名</span>
 						<input
 							type="text"
 							name="createProjectName"
-							class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-slate-400/35 transition outline-none focus:ring-2"
+							class="h-10 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 transition placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none"
 							placeholder="例: Webサイト刷新"
 							value={createName}
 							oninput={(event) => (createName = (event.currentTarget as HTMLInputElement).value)}
@@ -249,7 +249,7 @@
 					</label>
 					<button
 						type="submit"
-						class="h-10 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-stone-50 transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-45"
+						class="h-10 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
 						disabled={!canCreate}
 					>
 						追加
@@ -257,130 +257,144 @@
 				</form>
 
 				{#if error}
-					<p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>
+					<p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+						{error}
+					</p>
 				{/if}
 				{#if success}
-					<p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{success}</p>
+					<p
+						class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+					>
+						{success}
+					</p>
 				{/if}
 
-				<div class="overflow-hidden rounded-xl border border-slate-200">
+				<div class="flex min-h-0 flex-col overflow-hidden rounded-lg border border-zinc-200">
 					<div
-						class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-stone-50/70 px-4 py-2.5"
+						class="flex flex-wrap items-center justify-between gap-2.5 border-b border-zinc-200 bg-[#fafafa] px-4 py-2.5"
 					>
-						<span class="text-xs font-semibold text-slate-600">
+						<span class="text-sm font-semibold text-zinc-700">
 							プロジェクト一覧 ({projects.length})
 						</span>
-						<input
-							type="search"
-							name="projectSearch"
-							class="w-48 rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm text-slate-800 ring-slate-400/35 transition outline-none focus:ring-2"
-							placeholder="プロジェクト名で検索"
-							value={searchQuery}
-							oninput={(event) => (searchQuery = (event.currentTarget as HTMLInputElement).value)}
-							aria-label="プロジェクト検索"
-						/>
+						<div class="relative">
+							<i
+								class="bi bi-search pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-xs text-zinc-400"
+								aria-hidden="true"
+							></i>
+							<input
+								type="search"
+								name="projectSearch"
+								class="h-8 w-52 rounded-md border border-zinc-300 bg-white pr-3 pl-8 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none"
+								placeholder="プロジェクト名で検索"
+								value={searchQuery}
+								oninput={(event) => (searchQuery = (event.currentTarget as HTMLInputElement).value)}
+								aria-label="プロジェクト検索"
+							/>
+						</div>
 					</div>
 
 					{#if isLoading}
-						<div class="px-4 py-6 text-sm text-slate-500">読み込み中...</div>
+						<div class="px-4 py-6 text-sm text-zinc-500">読み込み中...</div>
 					{:else if projects.length === 0}
-						<div class="px-4 py-6 text-sm text-slate-500">プロジェクトがありません。</div>
+						<div class="px-4 py-6 text-sm text-zinc-500">プロジェクトがありません。</div>
 					{:else if filteredProjects.length === 0}
-						<div class="px-4 py-6 text-sm text-slate-500">
+						<div class="px-4 py-6 text-sm text-zinc-500">
 							検索条件に一致するプロジェクトがありません。
 						</div>
 					{:else}
-						<table class="min-w-full text-sm">
-							<thead
-								class="bg-stone-50 text-left text-[11px] tracking-[0.14em] text-slate-400 uppercase"
-							>
-								<tr>
-									<th class="px-4 py-2">名前</th>
-									<th class="px-4 py-2 text-right">タスク</th>
-									<th class="px-4 py-2 text-right">操作</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each filteredProjects as project (project.id)}
-									<tr class="border-t border-slate-200">
-										<td class="px-4 py-2">
-											{#if editingProjectId === project.id}
-												<input
-													type="text"
-													name="editProjectName"
-													class="w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm ring-slate-400/35 transition outline-none focus:ring-2"
-													value={editingName}
-													oninput={(event) =>
-														(editingName = (event.currentTarget as HTMLInputElement).value)}
-												/>
-											{:else}
-												<span class="font-medium text-slate-800">{project.name}</span>
-											{/if}
-										</td>
-										<td class="px-4 py-2 text-right text-slate-600 tabular-nums">
-											{project.taskCount}
-										</td>
-										<td class="px-4 py-2">
-											<div class="flex flex-wrap items-center justify-end gap-2">
-												<button
-													type="button"
-													class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
-													onclick={() => void moveProject(project.id, 'up')}
-													disabled={findProjectIndex(project.id) === 0 || isSubmitting}
-													aria-label="move up"
-												>
-													↑
-												</button>
-												<button
-													type="button"
-													class="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
-													onclick={() => void moveProject(project.id, 'down')}
-													disabled={findProjectIndex(project.id) === projects.length - 1 ||
-														isSubmitting}
-													aria-label="move down"
-												>
-													↓
-												</button>
-												{#if editingProjectId === project.id}
-													<button
-														type="button"
-														class="rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-stone-50 transition hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-45"
-														onclick={() => void submitEdit(project)}
-														disabled={editingName.trim().length === 0 || isSubmitting}
-													>
-														保存
-													</button>
-													<button
-														type="button"
-														class="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-stone-50"
-														onclick={cancelEdit}
-													>
-														取消
-													</button>
-												{:else}
-													<button
-														type="button"
-														class="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
-														onclick={() => beginEdit(project)}
-														disabled={isSubmitting}
-													>
-														編集
-													</button>
-													<button
-														type="button"
-														class="rounded-lg border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-700 transition hover:border-rose-200 hover:bg-rose-50/60 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
-														onclick={() => beginDeleteProject(project)}
-														disabled={isSubmitting}
-													>
-														削除
-													</button>
-												{/if}
-											</div>
-										</td>
+						<div class="max-h-96 overflow-y-auto">
+							<table class="min-w-full text-sm">
+								<thead
+									class="sticky top-0 z-10 border-b border-zinc-200 bg-[#fafafa] text-left text-xs font-semibold text-zinc-600"
+								>
+									<tr>
+										<th class="px-4 py-2.5">名前</th>
+										<th class="px-4 py-2.5 text-right">タスク</th>
+										<th class="px-4 py-2.5 text-right">操作</th>
 									</tr>
-								{/each}
-							</tbody>
-						</table>
+								</thead>
+								<tbody class="divide-y divide-zinc-200/70">
+									{#each filteredProjects as project (project.id)}
+										<tr class="hover:bg-zinc-50/70">
+											<td class="px-4 py-2.5">
+												{#if editingProjectId === project.id}
+													<input
+														type="text"
+														name="editProjectName"
+														class="h-9 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:border-teal-700 focus:outline-none"
+														value={editingName}
+														oninput={(event) =>
+															(editingName = (event.currentTarget as HTMLInputElement).value)}
+													/>
+												{:else}
+													<span class="font-medium text-zinc-900">{project.name}</span>
+												{/if}
+											</td>
+											<td class="px-4 py-2.5 text-right text-zinc-600 tabular-nums">
+												{project.taskCount}
+											</td>
+											<td class="px-4 py-2.5">
+												<div class="flex flex-wrap items-center justify-end gap-1.5">
+													<button
+														type="button"
+														class="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
+														onclick={() => void moveProject(project.id, 'up')}
+														disabled={findProjectIndex(project.id) === 0 || isSubmitting}
+														aria-label="move up"
+													>
+														↑
+													</button>
+													<button
+														type="button"
+														class="rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
+														onclick={() => void moveProject(project.id, 'down')}
+														disabled={findProjectIndex(project.id) === projects.length - 1 ||
+															isSubmitting}
+														aria-label="move down"
+													>
+														↓
+													</button>
+													{#if editingProjectId === project.id}
+														<button
+															type="button"
+															class="rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+															onclick={() => void submitEdit(project)}
+															disabled={editingName.trim().length === 0 || isSubmitting}
+														>
+															保存
+														</button>
+														<button
+															type="button"
+															class="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50"
+															onclick={cancelEdit}
+														>
+															取消
+														</button>
+													{:else}
+														<button
+															type="button"
+															class="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
+															onclick={() => beginEdit(project)}
+															disabled={isSubmitting}
+														>
+															編集
+														</button>
+														<button
+															type="button"
+															class="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
+															onclick={() => beginDeleteProject(project)}
+															disabled={isSubmitting}
+														>
+															削除
+														</button>
+													{/if}
+												</div>
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
 					{/if}
 				</div>
 			</div>
@@ -390,7 +404,7 @@
 
 {#if pendingDeleteProject}
 	<div
-		class="fixed inset-0 z-50 grid place-items-center bg-slate-900/45 p-4"
+		class="fixed inset-0 z-50 grid place-items-center bg-zinc-950/50 p-4"
 		role="presentation"
 		onclick={(event) => {
 			if (event.target === event.currentTarget && !isSubmitting) {
@@ -399,44 +413,46 @@
 		}}
 	>
 		<div
-			class="w-full max-w-md rounded-xl border border-slate-300 bg-white p-4 shadow-xl"
+			class="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-5 shadow-xl"
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="delete-project-dialog-title"
 		>
 			<div class="mb-3 flex items-center justify-between">
-				<h2 id="delete-project-dialog-title" class="text-base font-semibold text-slate-900">
+				<h2 id="delete-project-dialog-title" class="text-base font-bold text-zinc-950">
 					プロジェクトを削除
 				</h2>
 				<button
 					type="button"
-					class="rounded-md px-2 py-1 text-slate-500 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+					class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 disabled:cursor-not-allowed disabled:opacity-45"
 					onclick={closeDeleteDialog}
 					disabled={isSubmitting}
 					aria-label="close delete dialog"
 				>
-					×
+					<i class="bi bi-x-lg text-sm" aria-hidden="true"></i>
 				</button>
 			</div>
-			<div class="grid gap-3">
-				<p class="text-sm text-slate-700">
+			<div class="grid gap-3.5">
+				<p class="text-sm text-zinc-700">
 					この操作は取り消せません。削除を続行するには、
-					<span class="rounded bg-slate-100 px-1 py-0.5 font-semibold text-slate-900">
+					<span class="rounded bg-zinc-100 px-1.5 py-0.5 font-semibold text-zinc-950">
 						{pendingDeleteProject.name}
 					</span>
 					を入力してください。
 				</p>
 				{#if pendingDeleteProject.taskCount > 0}
-					<p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+					<p
+						class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+					>
 						このプロジェクトの {pendingDeleteProject.taskCount} 件のタスクも削除されます。
 					</p>
 				{/if}
-				<label class="grid gap-1 text-sm font-semibold text-slate-700">
+				<label class="grid gap-1.5 text-sm font-semibold text-zinc-800">
 					<span>プロジェクト名</span>
 					<input
 						type="text"
 						name="deleteProjectConfirmName"
-						class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-800 ring-sky-500/40 transition outline-none focus:ring-2"
+						class="h-10 rounded-md border border-zinc-300 bg-white px-3 text-sm font-normal text-zinc-900 focus:border-teal-700 focus:outline-none"
 						value={deleteProjectNameInput}
 						oninput={(event) => {
 							deleteProjectNameInput = (event.currentTarget as HTMLInputElement).value;
@@ -446,12 +462,14 @@
 					/>
 				</label>
 				{#if deleteDialogError}
-					<p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{deleteDialogError}</p>
+					<p class="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+						{deleteDialogError}
+					</p>
 				{/if}
 				<div class="mt-1 flex justify-end gap-2">
 					<button
 						type="button"
-						class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-45"
+						class="h-9 rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-45"
 						onclick={closeDeleteDialog}
 						disabled={isSubmitting}
 					>
@@ -459,7 +477,7 @@
 					</button>
 					<button
 						type="button"
-						class="rounded-lg border border-slate-200 bg-slate-800 px-4 py-2 text-sm font-semibold text-stone-50 transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-45"
+						class="h-9 rounded-md bg-rose-700 px-4 text-sm font-medium text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-45"
 						onclick={() => void confirmDeleteProject()}
 						disabled={isSubmitting || deleteProjectNameInput !== pendingDeleteProject.name}
 					>

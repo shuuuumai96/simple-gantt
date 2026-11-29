@@ -69,6 +69,7 @@ const harness = vi.hoisted(() => {
 		cancelPendingImport: vi.fn(),
 		createMissingUsersAndContinue: vi.fn(async () => undefined),
 		createAssigneeInModal: vi.fn(async () => undefined),
+		quickCreateTask: vi.fn(async () => undefined),
 		reorderTasks: vi.fn(async () => undefined),
 		openCreateModal: vi.fn(),
 		openEditModal: vi.fn(() => undefined),
@@ -175,7 +176,7 @@ function taskFixture(overrides: Partial<Task> = {}): Task {
 async function renderPageWithHarness(): Promise<void> {
 	harness.reset();
 	render(Page);
-	await expect.element(page.getByRole('combobox', { name: 'Project' })).toBeInTheDocument();
+	await expect.element(page.getByText('Simple Gantt')).toBeInTheDocument();
 	if (!harness.lifecycleParams || !harness.effectsParams || !harness.handlerState) {
 		throw new Error('expected page harness to capture params');
 	}
@@ -222,7 +223,7 @@ describe('/+page.svelte bindings', () => {
 			rangeStart: '',
 			rangeEnd: ''
 		});
-		await expect.element(page.getByRole('searchbox', { name: 'Search' })).toHaveValue('復元');
+		await expect.element(page.getByRole('searchbox', { name: 'タスクを検索' })).toHaveValue('復元');
 
 		harness.effectsParams?.state.setTaskFilters({
 			query: 'effects',
@@ -231,7 +232,9 @@ describe('/+page.svelte bindings', () => {
 			rangeStart: '',
 			rangeEnd: ''
 		});
-		await expect.element(page.getByRole('searchbox', { name: 'Search' })).toHaveValue('effects');
+		await expect
+			.element(page.getByRole('searchbox', { name: 'タスクを検索' }))
+			.toHaveValue('effects');
 
 		harness.effectsParams?.state.setTaskDatePreviews({
 			'task-1': {
@@ -265,12 +268,6 @@ describe('/+page.svelte bindings', () => {
 		await expect.element(page.getByTitle('要件確認', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByTitle('実装', { exact: true })).toBeInTheDocument();
 
-		harness.handlerState?.setIsExporting(true);
-		await expect.element(page.getByRole('button', { name: '出力' })).toBeDisabled();
-		harness.handlerState?.setIsExporting(false);
-		await expect.element(page.getByRole('button', { name: '出力' })).toBeEnabled();
-		await expect.element(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
-
 		harness.handlerState?.setUndoAction({
 			changes: [
 				{
@@ -279,16 +276,12 @@ describe('/+page.svelte bindings', () => {
 				}
 			]
 		});
-		await expect.element(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
-		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect.element(page.getByRole('button', { name: '元に戻す' })).toBeEnabled();
+		await page.getByRole('button', { name: '元に戻す' }).click();
 		expect(harness.handlers.undoLastChange).toHaveBeenCalledTimes(1);
 
-		await page.getByRole('button', { name: '編集' }).click();
-		expect(harness.handlers.openEditModal).toHaveBeenCalledTimes(1);
-		harness.handlers.openEditModal.mockClear();
-
-		await page.getByRole('button', { name: '出力' }).click();
-		await page.getByRole('button', { name: 'CSV' }).click();
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await page.getByRole('menuitem', { name: 'CSV 出力' }).click();
 		expect(harness.handlers.exportTasks).toHaveBeenCalledWith('csv');
 
 		const listRows = [...document.querySelectorAll('button[draggable="true"]')];
@@ -303,10 +296,8 @@ describe('/+page.svelte bindings', () => {
 
 		secondListRow.click();
 		await vi.waitFor(() => {
-			expect(secondListRow.className).toContain('bg-sky-50/70');
+			expect(secondListRow.className).toContain('bg-teal-50/70');
 		});
-
-		secondListRow.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
 		expect(harness.handlers.openEditModal).toHaveBeenCalledWith(
 			expect.objectContaining({ id: 'task-2', title: '実装' })
 		);

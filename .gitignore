@@ -40,3 +40,6 @@ vite.config.ts.timestamp-*
 
 # .idea
 .idea/
+
+# Agent skills
+.agents/

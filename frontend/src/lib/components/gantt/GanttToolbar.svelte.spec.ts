@@ -1,164 +1,165 @@
 import { page } from 'vitest/browser';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import type { Project } from '$lib/data/tasks/repo';
+import type { User } from '$lib/data/tasks/repo';
+import type { TaskCompletionFilter, ZoomLevel } from '$lib/features/gantt/types';
 import GanttToolbar from './GanttToolbar.svelte';
 
-const projects: Project[] = [
-	{ id: 'project-1', name: 'Project 1', sortOrder: 0, updatedAt: '2026-03-01T00:00:00.000Z' },
-	{ id: 'project-2', name: 'Project 2', sortOrder: 1, updatedAt: '2026-03-01T00:00:00.000Z' }
+const users: User[] = [
+	{ id: 'user-1', name: '伊藤', isArchived: false, updatedAt: '2026-03-01T00:00:00.000Z' }
 ];
 
 function renderToolbar(
 	props: Partial<{
-		zoom: 'day' | 'week' | 'month';
-		projects: readonly Project[];
-		selectedProjectId: string;
-		activeUserCount: number;
-		isListColumnAuto: boolean;
-		hasSelectedTask: boolean;
+		selectedProjectName: string;
+		totalTasks: number;
+		matchedTasks: number;
+		overdueCount: number;
+		users: readonly User[];
+		taskCountByUserId: Readonly<Record<string, number>>;
+		unassignedCount: number;
+		query: string;
+		assignee: string;
+		status: TaskCompletionFilter;
+		rangeStart: string;
+		rangeEnd: string;
+		zoom: ZoomLevel;
+		hasActiveFilters: boolean;
+		hasProject: boolean;
+		isSidebarCollapsed: boolean;
 		importDisabled: boolean;
 		isImporting: boolean;
 		exportDisabled: boolean;
 		isExporting: boolean;
-		hasUndoableChange: boolean;
-		isUndoing: boolean;
-		onProjectChange: (projectId: string) => void;
-		onOpenProjects: () => void;
-		onOpenMembers: () => void;
-		onCreate: () => void;
-		onEdit: () => void;
-		onDelete: () => void;
+		onOpenMobileSidebar: () => void;
+		onExpandSidebar: () => void;
+		onQueryChange: (value: string) => void;
+		onAssigneeChange: (value: string) => void;
+		onStatusChange: (value: TaskCompletionFilter) => void;
+		onRangeStartChange: (value: string) => void;
+		onRangeEndChange: (value: string) => void;
+		onResetFilters: () => void;
 		onJumpToToday: () => void;
-		onAutoFit: () => void;
-		onUndo: () => void;
+		onZoomChange: (zoom: ZoomLevel) => void;
+		onCreate: () => void;
 		onImport: (file: File) => void;
 		onExport: (format: 'csv' | 'xlsx') => void;
-		onZoomChange: (zoom: 'day' | 'week' | 'month') => void;
+		onAutoFit: () => void;
+		onOpenSettings: () => void;
 	}> = {}
 ) {
 	return render(GanttToolbar, {
 		props: {
+			selectedProjectName: 'Project 1',
+			totalTasks: 3,
+			matchedTasks: 3,
+			overdueCount: 0,
+			users,
+			taskCountByUserId: { 'user-1': 2 },
+			unassignedCount: 1,
+			query: '',
+			assignee: '',
+			status: 'all',
+			rangeStart: '',
+			rangeEnd: '',
 			zoom: 'day',
-			projects,
-			selectedProjectId: 'project-1',
-			activeUserCount: 3,
-			isListColumnAuto: false,
-			hasSelectedTask: true,
+			hasActiveFilters: false,
+			hasProject: true,
+			isSidebarCollapsed: false,
 			importDisabled: false,
 			isImporting: false,
 			exportDisabled: false,
 			isExporting: false,
-			hasUndoableChange: false,
-			isUndoing: false,
-			onProjectChange: vi.fn(),
-			onOpenProjects: vi.fn(),
-			onOpenMembers: vi.fn(),
-			onCreate: vi.fn(),
-			onEdit: vi.fn(),
-			onDelete: vi.fn(),
+			onOpenMobileSidebar: vi.fn(),
+			onExpandSidebar: vi.fn(),
+			onQueryChange: vi.fn(),
+			onAssigneeChange: vi.fn(),
+			onStatusChange: vi.fn(),
+			onRangeStartChange: vi.fn(),
+			onRangeEndChange: vi.fn(),
+			onResetFilters: vi.fn(),
 			onJumpToToday: vi.fn(),
-			onAutoFit: vi.fn(),
-			onUndo: vi.fn(),
+			onZoomChange: vi.fn(),
+			onCreate: vi.fn(),
 			onImport: vi.fn(),
 			onExport: vi.fn(),
-			onZoomChange: vi.fn(),
+			onAutoFit: vi.fn(),
+			onOpenSettings: vi.fn(),
 			...props
 		}
 	});
 }
 
 describe('GanttToolbar.svelte', () => {
-	it('should fire project and toolbar action callbacks', async () => {
-		const onProjectChange = vi.fn();
-		const onOpenProjects = vi.fn();
-		const onOpenMembers = vi.fn();
+	it('should render project title and fire create, assignee/status filter, zoom, and overflow menu actions', async () => {
 		const onCreate = vi.fn();
-		const onEdit = vi.fn();
-		const onDelete = vi.fn();
+		const onAssigneeChange = vi.fn();
+		const onStatusChange = vi.fn();
 		const onJumpToToday = vi.fn();
-		const onAutoFit = vi.fn();
-		const onUndo = vi.fn();
 		const onZoomChange = vi.fn();
+		const onExport = vi.fn();
+		const onAutoFit = vi.fn();
+		const onOpenSettings = vi.fn();
 
 		renderToolbar({
-			onProjectChange,
-			onOpenProjects,
-			onOpenMembers,
 			onCreate,
-			onEdit,
-			onDelete,
+			onAssigneeChange,
+			onStatusChange,
 			onJumpToToday,
+			onZoomChange,
+			onExport,
 			onAutoFit,
-			onUndo,
-			hasUndoableChange: true,
-			onZoomChange
+			onOpenSettings
 		});
 
-		await page.getByRole('combobox', { name: 'Project' }).selectOptions('project-2');
-		await page.getByRole('button', { name: 'プロジェクト管理' }).click();
-		await page.getByRole('button', { name: 'メンバー (3)' }).click();
+		await expect.element(page.getByRole('heading', { name: 'Project 1' })).toBeInTheDocument();
 		await page.getByRole('button', { name: 'タスク追加' }).click();
-		await page.getByRole('button', { name: '編集' }).click();
-		await page.getByRole('button', { name: '削除' }).click();
-		await page.getByRole('button', { name: '今日' }).click();
-		await page.getByRole('button', { name: 'Auto Fit' }).click();
-		await page.getByRole('button', { name: 'Undo' }).click();
-		await page.getByRole('button', { name: 'Month' }).click();
-
-		expect(onProjectChange).toHaveBeenCalledWith('project-2');
-		expect(onOpenProjects).toHaveBeenCalledOnce();
-		expect(onOpenMembers).toHaveBeenCalledOnce();
 		expect(onCreate).toHaveBeenCalledOnce();
-		expect(onEdit).toHaveBeenCalledOnce();
-		expect(onDelete).toHaveBeenCalledOnce();
+
+		await page.getByRole('button', { name: '担当者' }).click();
+		await page.getByRole('option', { name: /伊藤/ }).click();
+		expect(onAssigneeChange).toHaveBeenCalledWith('user-1');
+
+		await page.getByRole('button', { name: 'フィルタ' }).click();
+		await page.getByRole('combobox', { name: 'ステータス' }).selectOptions('incomplete');
+		expect(onStatusChange).toHaveBeenCalledWith('incomplete');
+
+		await page.getByRole('button', { name: '今日' }).click();
 		expect(onJumpToToday).toHaveBeenCalledOnce();
-		expect(onAutoFit).toHaveBeenCalledOnce();
-		expect(onUndo).toHaveBeenCalledOnce();
+
+		await page.getByRole('button', { name: 'Month' }).click();
 		expect(onZoomChange).toHaveBeenCalledWith('month');
+
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await page.getByRole('menuitem', { name: 'CSV 出力' }).click();
+		expect(onExport).toHaveBeenCalledWith('csv');
+
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await page.getByRole('menuitem', { name: '列幅を自動調整' }).click();
+		expect(onAutoFit).toHaveBeenCalledOnce();
+
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await page.getByRole('menuitem', { name: '同期間隔設定' }).click();
+		expect(onOpenSettings).toHaveBeenCalledOnce();
 	});
 
-	it('should disable guarded buttons when project or task selection is unavailable', async () => {
+	it('should disable guarded actions when project is unavailable', async () => {
 		renderToolbar({
-			projects: [],
-			selectedProjectId: '',
-			hasSelectedTask: false,
-			exportDisabled: true,
-			importDisabled: true
+			hasProject: false,
+			importDisabled: true,
+			exportDisabled: true
 		});
 
 		await expect.element(page.getByRole('button', { name: 'タスク追加' })).toBeDisabled();
-		await expect.element(page.getByRole('button', { name: '編集' })).toBeDisabled();
-		await expect.element(page.getByRole('button', { name: '削除' })).toBeDisabled();
-		await expect.element(page.getByRole('button', { name: '取込' })).toBeDisabled();
-		await expect.element(page.getByRole('button', { name: '出力' })).toBeDisabled();
-		await expect.element(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await expect.element(page.getByRole('menuitem', { name: 'CSV / XLSX 取込' })).toBeDisabled();
+		await expect.element(page.getByRole('menuitem', { name: 'CSV 出力' })).toBeDisabled();
+		await expect.element(page.getByRole('menuitem', { name: 'XLSX 出力' })).toBeDisabled();
 	});
 
-	it('should open export menu, emit selected format, and close on outside click', async () => {
-		const onExport = vi.fn();
-
-		renderToolbar({
-			onExport
-		});
-
-		await page.getByRole('button', { name: '出力' }).click();
-		await expect.element(page.getByRole('button', { name: 'CSV' })).toBeInTheDocument();
-		await page.getByRole('button', { name: 'CSV' }).click();
-
-		expect(onExport).toHaveBeenCalledWith('csv');
-		await expect.element(page.getByRole('button', { name: 'CSV' })).not.toBeInTheDocument();
-
-		await page.getByRole('button', { name: '出力' }).click();
-		document.body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		await expect.element(page.getByRole('button', { name: 'CSV' })).not.toBeInTheDocument();
-	});
-
-	it('should forward imported files and ignore empty file selections', async () => {
+	it('should forward imported files and ignore empty selections', async () => {
 		const onImport = vi.fn();
-		const view = renderToolbar({
-			onImport
-		});
+		const view = renderToolbar({ onImport });
 
 		const input = view.container.querySelector('#gantt-import-file');
 		if (!(input instanceof HTMLInputElement)) {
@@ -166,24 +167,17 @@ describe('GanttToolbar.svelte', () => {
 		}
 
 		const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => {});
-		await page.getByRole('button', { name: '取込', exact: true }).click();
+		await page.getByRole('button', { name: 'その他の操作' }).click();
+		await page.getByRole('menuitem', { name: 'CSV / XLSX 取込' }).click();
 		expect(clickSpy).toHaveBeenCalledOnce();
 
 		const file = new File(['id,title'], 'tasks.csv', { type: 'text/csv' });
-		Object.defineProperty(input, 'files', {
-			value: [file],
-			configurable: true
-		});
+		Object.defineProperty(input, 'files', { value: [file], configurable: true });
 		input.dispatchEvent(new Event('change', { bubbles: true }));
-
 		expect(onImport).toHaveBeenCalledWith(file);
 
-		Object.defineProperty(input, 'files', {
-			value: [],
-			configurable: true
-		});
+		Object.defineProperty(input, 'files', { value: [], configurable: true });
 		input.dispatchEvent(new Event('change', { bubbles: true }));
-
 		expect(onImport).toHaveBeenCalledTimes(1);
 	});
 });

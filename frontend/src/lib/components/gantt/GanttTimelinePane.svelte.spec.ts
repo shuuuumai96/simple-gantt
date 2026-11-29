@@ -253,7 +253,7 @@ describe('GanttTimelinePane.svelte', () => {
 		if (!(headerCell instanceof HTMLDivElement)) {
 			throw new Error('expected week header cell');
 		}
-		expect(headerCell.getAttribute('style')).toContain('width: 10px;');
+		expect(headerCell.getAttribute('style')).toContain('width: 70px;');
 
 		const taskButton = view.container.querySelector('button[title="要件確認 / 担当: 伊藤"]');
 		const leftHandle = view.container.querySelector('span[role="presentation"][class*="left-0"]');
