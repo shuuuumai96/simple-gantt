@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
 	import type { User } from '$lib/data/tasks/repo';
+	import { popoverOut } from '$lib/features/gantt/motion';
 
 	type Props = {
 		users: readonly User[];
@@ -100,7 +101,7 @@
 <div class="relative" bind:this={containerEl}>
 	<button
 		type="button"
-		class={`inline-flex h-9 max-w-52 items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition ${
+		class={`motion-press inline-flex h-9 max-w-52 items-center gap-1.5 rounded-md border px-3 text-sm font-medium ${
 			selectedAssigneeId || isOpen
 				? 'border-teal-700/40 bg-teal-50 text-teal-900'
 				: 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
@@ -118,7 +119,8 @@
 
 	{#if isOpen}
 		<div
-			class="absolute top-11 left-0 z-40 w-72 overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg"
+			class="motion-popover absolute top-11 left-0 z-40 w-72 origin-top-left overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-lg"
+			out:popoverOut
 			role="dialog"
 			aria-label="担当者で絞り込み"
 		>

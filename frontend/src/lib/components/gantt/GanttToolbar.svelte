@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { User } from '$lib/data/tasks/repo';
+	import { popoverOut } from '$lib/features/gantt/motion';
 	import type { TaskCompletionFilter, ZoomLevel } from '$lib/features/gantt/types';
 	import AssigneeFilterMenu from './AssigneeFilterMenu.svelte';
 
@@ -195,7 +196,7 @@
 		<div class="flex shrink-0 items-center gap-2">
 			<button
 				type="button"
-				class="inline-flex h-9 items-center gap-1.5 rounded-md bg-zinc-900 px-3.5 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+				class="motion-press inline-flex h-9 items-center gap-1.5 rounded-md bg-zinc-900 px-3.5 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
 				onclick={onCreate}
 				disabled={!hasProject}
 			>
@@ -216,7 +217,7 @@
 			<div class="relative" bind:this={overflowMenuContainer}>
 				<button
 					type="button"
-					class="inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-50 hover:text-zinc-950"
+					class="motion-press inline-flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950"
 					onclick={() => {
 						isFilterMenuOpen = false;
 						isOverflowMenuOpen = !isOverflowMenuOpen;
@@ -230,7 +231,8 @@
 
 				{#if isOverflowMenuOpen}
 					<div
-						class="absolute top-11 right-0 z-40 w-52 rounded-lg border border-zinc-200 bg-white p-1.5 shadow-lg"
+						class="motion-popover absolute top-11 right-0 z-40 w-52 origin-top-right rounded-lg border border-zinc-200 bg-white p-1.5 shadow-lg"
+						out:popoverOut
 						role="menu"
 						aria-label="その他の操作メニュー"
 					>
@@ -337,7 +339,7 @@
 			<div class="relative" bind:this={filterMenuContainer}>
 				<button
 					type="button"
-					class={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium transition ${
+					class={`motion-press inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium ${
 						secondaryFilterCount > 0 || isFilterMenuOpen
 							? 'border-teal-700/40 bg-teal-50 text-teal-900'
 							: 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
@@ -362,7 +364,8 @@
 
 				{#if isFilterMenuOpen}
 					<div
-						class="absolute top-11 left-0 z-40 w-80 rounded-lg border border-zinc-200 bg-white p-4 shadow-lg"
+						class="motion-popover absolute top-11 left-0 z-40 w-80 origin-top-left rounded-lg border border-zinc-200 bg-white p-4 shadow-lg"
+						out:popoverOut
 						role="dialog"
 						aria-label="タスクフィルタ"
 					>
@@ -440,7 +443,7 @@
 		<div class="flex items-center gap-2">
 			<button
 				type="button"
-				class="h-9 rounded-md border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50 hover:text-zinc-950"
+				class="motion-press h-9 rounded-md border border-zinc-200 bg-white px-3 text-sm font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950"
 				onclick={onJumpToToday}
 				title="今日へ移動"
 			>

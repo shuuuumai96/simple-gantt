@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tasksRepo, type UserSummary } from '$lib/data/tasks/repo';
+	import { backdropOut, modalOut } from '$lib/features/gantt/motion';
 
 	type MemberTab = 'all' | 'active' | 'archived';
 	type Props = {
@@ -167,7 +168,8 @@
 
 {#if open}
 	<div
-		class="fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4"
+		class="motion-backdrop fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4"
+		out:backdropOut
 		role="presentation"
 		onclick={(event) => {
 			if (event.target === event.currentTarget && !isSubmitting) {
@@ -176,7 +178,8 @@
 		}}
 	>
 		<div
-			class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl"
+			class="motion-modal flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl"
+			out:modalOut
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="members-modal-title"
@@ -214,7 +217,7 @@
 					</label>
 					<button
 						type="submit"
-						class="h-10 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+						class="motion-press h-10 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
 						disabled={!canCreate}
 					>
 						追加

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Task, User } from '$lib/data/tasks/repo';
+	import { drawerOut } from '$lib/features/gantt/motion';
 	import { collectUnavailablePredecessorIds } from '$lib/features/gantt/state';
 
 	type ModalMode = 'create' | 'edit';
@@ -152,7 +153,8 @@
 
 {#if open}
 	<div
-		class="fixed inset-y-0 right-0 z-40 flex w-full max-w-lg flex-col border-l border-zinc-200 bg-white shadow-2xl"
+		class="motion-drawer fixed inset-y-0 right-0 z-40 flex w-full max-w-lg flex-col border-l border-zinc-200 bg-white shadow-2xl"
+		out:drawerOut
 		role="dialog"
 		aria-modal="false"
 		aria-labelledby="task-inspector-title"
@@ -465,7 +467,7 @@
 					{#if mode === 'edit' && onDelete}
 						<button
 							type="button"
-							class="rounded-md px-3 py-2 text-sm font-medium text-rose-700 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45"
+							class="motion-press rounded-md px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-45"
 							onclick={onDelete}
 							disabled={isSubmitting}
 						>
@@ -476,14 +478,14 @@
 				<div class="flex items-center gap-2">
 					<button
 						type="button"
-						class="h-9 rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-700 transition hover:bg-zinc-50"
+						class="motion-press h-9 rounded-md border border-zinc-300 bg-white px-4 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
 						onclick={onClose}
 					>
 						キャンセル
 					</button>
 					<button
 						type="submit"
-						class="h-9 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+						class="motion-press h-9 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
 						disabled={isSubmitting}
 					>
 						{isSubmitting ? '保存中...' : '保存'}

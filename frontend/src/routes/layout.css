@@ -22,6 +22,9 @@
 	--accent-soft: #ccfbf1;
 	--accent-tint: #f0fdfa;
 	--accent-border: #5eead4;
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+	--ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -57,13 +60,124 @@
 	}
 }
 
+.motion-press {
+	transition-property: transform, background-color, border-color, color, opacity;
+	transition-duration: 160ms;
+	transition-timing-function: var(--ease-out);
+}
+
+.motion-press:active:not(:disabled) {
+	transform: scale(0.97);
+}
+
+.motion-drawer {
+	opacity: 1;
+	transform: translateX(0);
+	transition:
+		transform 280ms var(--ease-drawer),
+		opacity 200ms var(--ease-out);
+}
+
+@starting-style {
+	.motion-drawer {
+		opacity: 0;
+		transform: translateX(100%);
+	}
+}
+
+.motion-toast {
+	opacity: 1;
+	transform: translate(-50%, 0) scale(1);
+	transition:
+		opacity 260ms var(--ease-out),
+		transform 260ms var(--ease-out);
+}
+
+@starting-style {
+	.motion-toast {
+		opacity: 0;
+		transform: translate(-50%, 100%) scale(0.98);
+	}
+}
+
+.motion-popover {
+	opacity: 1;
+	transform: scale(1) translateY(0);
+	transition:
+		opacity 160ms var(--ease-out),
+		transform 160ms var(--ease-out);
+}
+
+@starting-style {
+	.motion-popover {
+		opacity: 0;
+		transform: scale(0.96) translateY(-4px);
+	}
+}
+
+.motion-backdrop {
+	opacity: 1;
+	transition: opacity 180ms var(--ease-out);
+}
+
+@starting-style {
+	.motion-backdrop {
+		opacity: 0;
+	}
+}
+
+.motion-modal {
+	transform-origin: center;
+	opacity: 1;
+	transform: scale(1);
+	transition:
+		opacity 200ms var(--ease-out),
+		transform 200ms var(--ease-out);
+}
+
+@starting-style {
+	.motion-modal {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	*,
-	*::before,
-	*::after {
-		animation-duration: 0.01ms !important;
-		animation-iteration-count: 1 !important;
-		transition-duration: 0.01ms !important;
+	html,
+	body {
 		scroll-behavior: auto !important;
+	}
+
+	.motion-drawer,
+	.motion-toast,
+	.motion-modal,
+	.motion-backdrop {
+		transition: opacity 120ms var(--ease-out);
+	}
+
+	.motion-popover {
+		transition: opacity 100ms var(--ease-out);
+	}
+
+	@starting-style {
+		.motion-drawer,
+		.motion-modal,
+		.motion-popover {
+			opacity: 0;
+			transform: none;
+		}
+
+		.motion-toast {
+			opacity: 0;
+			transform: translate(-50%, 0);
+		}
+	}
+
+	.motion-toast {
+		transform: translate(-50%, 0);
+	}
+
+	.motion-press:active:not(:disabled) {
+		transform: scale(0.99);
 	}
 }

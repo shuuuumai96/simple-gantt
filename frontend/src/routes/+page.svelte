@@ -27,6 +27,7 @@
 		type TaskFormInput
 	} from '$lib/features/gantt/state';
 	import { createGanttPageHandlers } from '$lib/features/gantt/pageHandlers';
+	import { toastOut } from '$lib/features/gantt/motion';
 	import { createGanttPageViewBindings } from '$lib/features/gantt/pageViewBindings';
 	import { resolvePollIntervalMs } from '$lib/shared/polling';
 	import type { ListColumnWidths, TaskDateRange, ZoomLevel } from '$lib/features/gantt/types';
@@ -483,14 +484,15 @@
 
 	{#if lastUndoAction !== null}
 		<div
-			class="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 shadow-lg"
+			class="motion-toast fixed bottom-4 left-1/2 z-40 flex items-center gap-3 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 shadow-lg"
+			out:toastOut
 			role="status"
 			aria-live="polite"
 		>
 			<span>日程を更新しました</span>
 			<button
 				type="button"
-				class="rounded-md bg-teal-600 px-3 py-1 text-sm font-medium text-white transition hover:bg-teal-500 disabled:opacity-45"
+				class="motion-press rounded-md bg-teal-600 px-3 py-1 text-sm font-medium text-white hover:bg-teal-500 disabled:opacity-45"
 				onclick={() => void undoLastChange()}
 				disabled={isUndoing}
 				title="直前の変更を元に戻す"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { backdropOut, modalOut } from '$lib/features/gantt/motion';
 	import { resolvePollIntervalMs } from '$lib/shared/polling';
 	import {
 		clearPollingSettings,
@@ -105,7 +106,8 @@
 
 {#if open}
 	<div
-		class="fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4"
+		class="motion-backdrop fixed inset-0 z-50 grid place-items-center bg-zinc-950/40 p-4"
+		out:backdropOut
 		role="presentation"
 		onclick={(event) => {
 			if (event.target === event.currentTarget) {
@@ -114,7 +116,8 @@
 		}}
 	>
 		<div
-			class="w-full max-w-md overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl"
+			class="motion-modal w-full max-w-md overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-xl"
+			out:modalOut
 			role="dialog"
 			aria-modal="true"
 			aria-labelledby="settings-modal-title"
@@ -182,7 +185,7 @@
 						</button>
 						<button
 							type="button"
-							class="h-9 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white transition hover:bg-zinc-800"
+							class="motion-press h-9 rounded-md bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800"
 							onclick={save}
 						>
 							保存
