@@ -67,8 +67,9 @@ Route files should be composition-first:
 
 If a route file exceeds this role, extract logic into `src/lib/features/<feature>/...` first.
 
-## Step 3 decisions applied
+## Current route architecture
 
-- Admin pages are canonical at `/admin/projects` and `/admin/users`
-- Legacy duplicate route paths were removed in Step 2
+- The application is a single-route Gantt workspace at `/` (`src/routes/+page.svelte`)
+- Project management, member management, sync settings, and task editing are handled in modals and the task inspector within the Gantt workspace (`src/lib/components/gantt/...`)
+- Legacy `/admin/projects`, `/admin/users`, `/settings`, and `/tasks/[id]` routes have been removed
 - This document is the source of truth for file placement in upcoming refactors

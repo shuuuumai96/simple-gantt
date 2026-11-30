@@ -11,19 +11,19 @@
 `simple-gantt` は、プロジェクト単位でタスクを管理するシンプルなガントチャートアプリです。
 主に小規模チームでの利用を想定し、ローカル環境または LAN 内で運用できます。
 
-<img width="2880" height="1566" alt="cap" src="https://github.com/user-attachments/assets/9f1ed284-47fc-40e2-8e2c-06047b1b3152" />
+![simple-gantt の画面](docs/images/screenshot.png)
 
 ### 主な機能
 
-- ガント画面でのタスク作成/編集/削除
-- タスクの並び替え、日付変更（後続タスクの自動シフト対応）、進捗管理
-- 複数先行タスクの Finish-to-Start 依存設定
-- 担当ユーザーの割り当て
+- ガント画面でのタスク作成/編集/削除（インスペクター編集・`version` 楽観ロック対応）
+- タスクの並び替え、日付変更（後続タスクの自動シフト対応）、進捗管理、直前 Undo
+- 複数先行タスクの Finish-to-Start 依存設定と依存違反・遅延タスクの可視化
+- 担当ユーザーの割り当てと検索付き担当者フィルタ（大人数メンバー対応）
 - タスクの絞り込み (検索・担当者・ステータス・期間)
 - CSV / Excel (`.xlsx`) の一括取込 (ID一致更新/新規作成の Upsert・1トランザクション) / エクスポート
-- プロジェクト管理画面 (`/admin/projects`)
-- ユーザー管理画面 (`/admin/users`, アーカイブ対応)
-- プロジェクトメンバー管理 (担当者候補をプロジェクト単位で制御)
+- ガント画面内で完結するプロジェクト管理（サイドバー切替・作成/編集/並び替え/削除）
+- ガント画面内で完結するメンバー管理（作成/編集/アーカイブ対応）
+- 画面内の設定モーダルによる自動同期間隔の切り替え・停止
 
 ## セットアップ
 
@@ -142,7 +142,7 @@ bun run format
 1. `backend/.env` を設定する
 
 ```env
-DATABASE_URL="file:./simple-gantt.db"
+DATABASE_URL="file:./prisma/simple-gantt.db"
 SQLITE_BUSY_TIMEOUT_MS=5000
 API_PORT=8787
 CORS_ORIGIN="http://localhost:5173,http://localhost:<FRONTEND_PORT>,http://<SERVER_IP>:<FRONTEND_PORT>"
@@ -213,19 +213,18 @@ Prisma のスキーマはリポジトリ直下の `prisma/schema.prisma` を参�
 
 `shared/src/tasks.ts` に共通スキーマと型があります。
 
-- `Task`, `User`, `ImportTaskItem`, `ImportTasksResult`
-- `CreateTaskInput`, `UpdateTaskInput`
-- `createTaskSchema`, `updateTaskSchema`, `reorderTasksSchema`, `importTasksSchema`
+- タスク: `Task`, `CreateTaskInput`, `UpdateTaskInput`, `ImportTaskItem`, `ImportTasksResult`, `createTaskSchema`, `updateTaskSchema`, `reorderTasksSchema`, `importTasksSchema`
+- プロジェクト: `Project`, `ProjectSummary`, `CreateProjectInput`, `UpdateProjectInput`, `createProjectSchema`, `updateProjectSchema`, `reorderProjectsSchema`
+- ユーザー: `User`, `UserSummary`, `CreateUserInput`, `UpdateUserInput`, `createUserSchema`, `updateUserSchema`
 
 frontend と backend の両方から `@simple-gantt/shared/tasks` を import して利用します。
 
 ## 同期間隔の設定
 
-frontend のポーリング間隔は `frontend/.env` の `VITE_*` で調整できます。
+frontend のデフォルトポーリング間隔は `frontend/.env` の `VITE_*` で調整できます。
 
-- `VITE_SYNC_POLL_INTERVAL_MS`: 全画面共通のポーリング間隔 (ms)
+- `VITE_SYNC_POLL_INTERVAL_MS`: 共通のポーリング間隔 (ms)
 - `VITE_GANTT_SYNC_POLL_INTERVAL_MS`: ガント画面のポーリング間隔 (ms)
-- `VITE_ADMIN_SYNC_POLL_INTERVAL_MS`: Projects / Users 画面のポーリング間隔 (ms)
 
-画面別のキーが優先され、未指定時は `VITE_SYNC_POLL_INTERVAL_MS`、さらに未指定時はデフォルト値
-(`gantt=15000ms`, `admin=20000ms`) が使われます。
+`VITE_GANTT_SYNC_POLL_INTERVAL_MS` が優先され、未指定時は `VITE_SYNC_POLL_INTERVAL_MS`、さらに未指定時はデフォルト値 (`15000ms`) が使われます。
+また、ガント画面内の設定モーダルからブラウザ単位で同期間隔の変更や自動同期の停止ができます。
