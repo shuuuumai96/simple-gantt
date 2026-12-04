@@ -8,6 +8,7 @@
 import { startVisibilityPolling, type VisibilityPollingController } from '$lib/shared/polling';
 import { resolvePollingIntervalForScope } from '$lib/shared/pollingSettings';
 import type { Project, Task, User } from '$lib/data/tasks/repo';
+import { WorkspaceUnauthorizedError } from '$lib/data/workspaces/errors';
 import {
 	loadInitialProjectAction,
 	shouldEnableGanttSync,
@@ -74,6 +75,8 @@ export type MountGanttPageLifecycleParams = {
 	onSyncError: (message: string) => void;
 	onInitializeSuccess: (projectId: string) => void;
 	onInitializeError: (message: string) => void;
+	onUnauthorized?: () => void;
+	skipInitialLoad?: boolean;
 };
 
 /**
@@ -185,7 +188,7 @@ export function initializeGanttProject(params: {
 export function mountGanttPageLifecycle(params: MountGanttPageLifecycleParams): Unsubscribe {
 	const browserStorage = typeof localStorage === 'undefined' ? undefined : localStorage;
 	let storedProjectId = '';
-	if (browserStorage) {
+	if (!params.skipInitialLoad && browserStorage) {
 		const restored = restorePersistedGanttState({
 			storage: browserStorage,
 			filtersStorageKey: params.filtersStorageKey,
@@ -222,32 +225,42 @@ export function mountGanttPageLifecycle(params: MountGanttPageLifecycleParams): 
 			await params.refreshProject(selectedProjectId);
 		},
 		onError: (error) => {
+			if (error instanceof WorkspaceUnauthorizedError && params.onUnauthorized) {
+				params.onUnauthorized();
+				return;
+			}
 			params.onSyncError(error instanceof Error ? error.message : '同期に失敗しました。');
 		}
 	});
 
-	void initializeGanttProject({
-		store: params.store,
-		storedProjectId
-	})
-		.then((result) =>
-			handleResultByKind(result, {
-				ok: (next) => {
-					params.onInitializeSuccess(next.projectId);
-				},
-				empty: (next) => {
-					params.onInitializeError(next.message);
-				},
-				error: (next) => {
-					params.onInitializeError(next.message);
+	if (!params.skipInitialLoad) {
+		void initializeGanttProject({
+			store: params.store,
+			storedProjectId
+		})
+			.then((result) =>
+				handleResultByKind(result, {
+					ok: (next) => {
+						params.onInitializeSuccess(next.projectId);
+					},
+					empty: (next) => {
+						params.onInitializeError(next.message);
+					},
+					error: (next) => {
+						params.onInitializeError(next.message);
+					}
+				})
+			)
+			.catch((error) => {
+				if (error instanceof WorkspaceUnauthorizedError && params.onUnauthorized) {
+					params.onUnauthorized();
+					return;
 				}
-			})
-		)
-		.catch((error) => {
-			params.onInitializeError(
-				error instanceof Error ? error.message : '初期データの読み込みに失敗しました。'
-			);
-		});
+				params.onInitializeError(
+					error instanceof Error ? error.message : '初期データの読み込みに失敗しました。'
+				);
+			});
+	}
 
 	return () => {
 		syncPolling?.stop();

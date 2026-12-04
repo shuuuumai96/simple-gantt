@@ -28,7 +28,8 @@ vi.mock('axios', () => {
 	};
 });
 
-import { apiTasksRepo } from './repoApi';
+import { onWorkspaceUnauthorized, WorkspaceUnauthorizedError } from '$lib/data/workspaces/errors';
+import { apiTasksRepo, setActiveWorkspaceId } from './repoApi';
 
 function projectFixture(overrides: Record<string, unknown> = {}) {
 	return {
@@ -87,6 +88,7 @@ function taskFixture(overrides: Record<string, unknown> = {}) {
 describe('apiTasksRepo', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		setActiveWorkspaceId('ws-1');
 	});
 
 	it('project endpoints should parse successful responses', async () => {
@@ -114,19 +116,31 @@ describe('apiTasksRepo', () => {
 		]);
 		await expect(apiTasksRepo.removeProject('project-1')).resolves.toBeUndefined();
 
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/projects');
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(2, '/api/projects/summary');
-		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(1, '/api/projects', {
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/workspaces/ws-1/projects');
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(
+			2,
+			'/api/workspaces/ws-1/projects/summary'
+		);
+		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(1, '/api/workspaces/ws-1/projects', {
 			name: 'Project 2'
 		});
-		expect(axiosMocks.client.patch).toHaveBeenCalledWith('/api/projects/project-1', {
-			name: 'Renamed',
-			updatedAt: '2026-03-01T00:00:00.000Z'
-		});
-		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(2, '/api/projects/reorder', {
-			ids: ['project-1']
-		});
-		expect(axiosMocks.client.delete).toHaveBeenCalledWith('/api/projects/project-1');
+		expect(axiosMocks.client.patch).toHaveBeenCalledWith(
+			'/api/workspaces/ws-1/projects/project-1',
+			{
+				name: 'Renamed',
+				updatedAt: '2026-03-01T00:00:00.000Z'
+			}
+		);
+		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(
+			2,
+			'/api/workspaces/ws-1/projects/reorder',
+			{
+				ids: ['project-1']
+			}
+		);
+		expect(axiosMocks.client.delete).toHaveBeenCalledWith(
+			'/api/workspaces/ws-1/projects/project-1'
+		);
 	});
 
 	it('user endpoints should parse successful responses', async () => {
@@ -151,10 +165,12 @@ describe('apiTasksRepo', () => {
 			})
 		).resolves.toEqual(userFixture({ name: '佐藤', isArchived: true }));
 
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/users');
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(2, '/api/users/summary');
-		expect(axiosMocks.client.post).toHaveBeenCalledWith('/api/users', { name: '新規' });
-		expect(axiosMocks.client.patch).toHaveBeenCalledWith('/api/users/user-1', {
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/workspaces/ws-1/users');
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(2, '/api/workspaces/ws-1/users/summary');
+		expect(axiosMocks.client.post).toHaveBeenCalledWith('/api/workspaces/ws-1/users', {
+			name: '新規'
+		});
+		expect(axiosMocks.client.patch).toHaveBeenCalledWith('/api/workspaces/ws-1/users/user-1', {
 			name: '佐藤',
 			isArchived: true,
 			updatedAt: '2026-03-01T00:00:00.000Z'
@@ -221,12 +237,12 @@ describe('apiTasksRepo', () => {
 		});
 		await expect(apiTasksRepo.remove('project-1', 'task-1')).resolves.toBeUndefined();
 
-		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/tasks', {
+		expect(axiosMocks.client.get).toHaveBeenNthCalledWith(1, '/api/workspaces/ws-1/tasks', {
 			params: { projectId: 'project-1' }
 		});
 		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(
 			1,
-			'/api/tasks',
+			'/api/workspaces/ws-1/tasks',
 			{
 				title: '新規タスク',
 				note: '',
@@ -241,7 +257,7 @@ describe('apiTasksRepo', () => {
 			}
 		);
 		expect(axiosMocks.client.patch).toHaveBeenCalledWith(
-			'/api/tasks/task-1',
+			'/api/workspaces/ws-1/tasks/task-1',
 			{
 				title: '更新後',
 				version: 1
@@ -252,7 +268,7 @@ describe('apiTasksRepo', () => {
 		);
 		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(
 			2,
-			'/api/tasks/reorder',
+			'/api/workspaces/ws-1/tasks/reorder',
 			{ ids: ['task-2'] },
 			{
 				params: { projectId: 'project-1' }
@@ -260,7 +276,7 @@ describe('apiTasksRepo', () => {
 		);
 		expect(axiosMocks.client.post).toHaveBeenNthCalledWith(
 			3,
-			'/api/tasks/import',
+			'/api/workspaces/ws-1/tasks/import',
 			{
 				items: [
 					{
@@ -279,7 +295,7 @@ describe('apiTasksRepo', () => {
 				params: { projectId: 'project-1' }
 			}
 		);
-		expect(axiosMocks.client.delete).toHaveBeenCalledWith('/api/tasks/task-1', {
+		expect(axiosMocks.client.delete).toHaveBeenCalledWith('/api/workspaces/ws-1/tasks/task-1', {
 			params: { projectId: 'project-1' }
 		});
 	});
@@ -422,5 +438,25 @@ describe('apiTasksRepo', () => {
 			})
 		).rejects.toThrow('network boom');
 		await expect(apiTasksRepo.remove('project-1', 'task-1')).rejects.toThrow('network boom');
+	});
+
+	it('401 responses should throw WorkspaceUnauthorizedError and notify unauthorized listeners', async () => {
+		const listener = vi.fn();
+		const unsubscribe = onWorkspaceUnauthorized(listener);
+		try {
+			axiosMocks.client.get.mockRejectedValueOnce({
+				isAxiosError: true,
+				message: 'Request failed with status code 401',
+				response: {
+					status: 401,
+					data: { error: 'ワークスペースのパスワード認証が必要です。' }
+				}
+			});
+
+			await expect(apiTasksRepo.listProjects()).rejects.toBeInstanceOf(WorkspaceUnauthorizedError);
+			expect(listener).toHaveBeenCalledWith('ws-1', 'ワークスペースのパスワード認証が必要です。');
+		} finally {
+			unsubscribe();
+		}
 	});
 });

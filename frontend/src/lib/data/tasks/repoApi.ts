@@ -21,6 +21,10 @@ import type {
 	User,
 	UserSummary
 } from '$lib/data/tasks/repo';
+import {
+	notifyWorkspaceUnauthorized,
+	WorkspaceUnauthorizedError
+} from '$lib/data/workspaces/errors';
 import { normalizeClientEnvValue, readClientEnv } from '$lib/shared/env';
 
 const apiBaseUrl = normalizeClientEnvValue(
@@ -30,10 +34,28 @@ const apiBaseUrl = normalizeClientEnvValue(
 const apiClient = axios.create({
 	baseURL: apiBaseUrl,
 	timeout: 10_000,
+	withCredentials: true,
 	headers: {
 		'Content-Type': 'application/json'
 	}
 });
+
+let activeWorkspaceId = '';
+
+export function setActiveWorkspaceId(workspaceId: string): void {
+	activeWorkspaceId = workspaceId.trim();
+}
+
+export function getActiveWorkspaceId(): string {
+	return activeWorkspaceId;
+}
+
+function workspaceApiPrefix(): string {
+	if (!activeWorkspaceId) {
+		throw new Error('ワークスペースが選択されていません。');
+	}
+	return `/api/workspaces/${encodeURIComponent(activeWorkspaceId)}`;
+}
 
 const projectsSchema = projectSchema.array();
 const projectSummariesSchema = projectSummarySchema.array();
@@ -41,17 +63,25 @@ const usersSchema = userSchema.array();
 const userSummariesSchema = userSummarySchema.array();
 const tasksSchema = taskSchema.array();
 
-function toErrorMessage(error: unknown): string {
+function toApiError(error: unknown): Error {
 	if (axios.isAxiosError(error)) {
 		const responseData = error.response?.data as { error?: string; message?: string } | undefined;
-		return (
+		const message =
 			responseData?.message ??
 			responseData?.error ??
 			error.message ??
-			'バックエンドAPIへのリクエストに失敗しました。'
-		);
+			'バックエンドAPIへのリクエストに失敗しました。';
+		if (error.response?.status === 401) {
+			if (activeWorkspaceId) {
+				notifyWorkspaceUnauthorized(activeWorkspaceId, message);
+			}
+			return new WorkspaceUnauthorizedError(message);
+		}
+		return new Error(message);
 	}
-	return error instanceof Error ? error.message : 'バックエンドAPIへのリクエストに失敗しました。';
+	return error instanceof Error
+		? error
+		: new Error('バックエンドAPIへのリクエストに失敗しました。');
 }
 
 function parseApiResponse<T>(
@@ -68,136 +98,136 @@ function parseApiResponse<T>(
 export const apiTasksRepo: TasksRepo = {
 	async listProjects(): Promise<Project[]> {
 		try {
-			const response = await apiClient.get('/api/projects');
+			const response = await apiClient.get(`${workspaceApiPrefix()}/projects`);
 			return parseApiResponse(projectsSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async listProjectSummaries(): Promise<ProjectSummary[]> {
 		try {
-			const response = await apiClient.get('/api/projects/summary');
+			const response = await apiClient.get(`${workspaceApiPrefix()}/projects/summary`);
 			return parseApiResponse(projectSummariesSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async createProject(input) {
 		try {
-			const response = await apiClient.post('/api/projects', input);
+			const response = await apiClient.post(`${workspaceApiPrefix()}/projects`, input);
 			return parseApiResponse(projectSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async updateProject(id, input) {
 		try {
-			const response = await apiClient.patch(`/api/projects/${id}`, input);
+			const response = await apiClient.patch(`${workspaceApiPrefix()}/projects/${id}`, input);
 			return parseApiResponse(projectSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async reorderProjects(ids) {
 		try {
-			const response = await apiClient.post('/api/projects/reorder', { ids });
+			const response = await apiClient.post(`${workspaceApiPrefix()}/projects/reorder`, { ids });
 			return parseApiResponse(projectsSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async removeProject(id) {
 		try {
-			await apiClient.delete(`/api/projects/${id}`);
+			await apiClient.delete(`${workspaceApiPrefix()}/projects/${id}`);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async listUsers(): Promise<User[]> {
 		try {
-			const response = await apiClient.get('/api/users');
+			const response = await apiClient.get(`${workspaceApiPrefix()}/users`);
 			return parseApiResponse(usersSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async listUserSummaries(): Promise<UserSummary[]> {
 		try {
-			const response = await apiClient.get('/api/users/summary');
+			const response = await apiClient.get(`${workspaceApiPrefix()}/users/summary`);
 			return parseApiResponse(userSummariesSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async createUser(input: CreateUserInput): Promise<User> {
 		try {
-			const response = await apiClient.post('/api/users', input);
+			const response = await apiClient.post(`${workspaceApiPrefix()}/users`, input);
 			return parseApiResponse(userSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async updateUser(id: string, input: UpdateUserInput): Promise<User> {
 		try {
-			const response = await apiClient.patch(`/api/users/${id}`, input);
+			const response = await apiClient.patch(`${workspaceApiPrefix()}/users/${id}`, input);
 			return parseApiResponse(userSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async list(projectId: string): Promise<Task[]> {
 		try {
-			const response = await apiClient.get('/api/tasks', {
+			const response = await apiClient.get(`${workspaceApiPrefix()}/tasks`, {
 				params: {
 					projectId
 				}
 			});
 			return parseApiResponse(tasksSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async create(projectId: string, input: CreateTaskInput): Promise<Task> {
 		try {
-			const response = await apiClient.post('/api/tasks', input, {
+			const response = await apiClient.post(`${workspaceApiPrefix()}/tasks`, input, {
 				params: {
 					projectId
 				}
 			});
 			return parseApiResponse(taskSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async update(projectId: string, id: string, input: UpdateTaskInput): Promise<Task> {
 		try {
-			const response = await apiClient.patch(`/api/tasks/${id}`, input, {
+			const response = await apiClient.patch(`${workspaceApiPrefix()}/tasks/${id}`, input, {
 				params: {
 					projectId
 				}
 			});
 			return parseApiResponse(taskSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async reorder(projectId: string, ids: string[]): Promise<Task[]> {
 		try {
 			const response = await apiClient.post(
-				'/api/tasks/reorder',
+				`${workspaceApiPrefix()}/tasks/reorder`,
 				{ ids },
 				{
 					params: {
@@ -207,14 +237,14 @@ export const apiTasksRepo: TasksRepo = {
 			);
 			return parseApiResponse(tasksSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async importTasks(projectId: string, items: ImportTaskItem[]): Promise<ImportTasksResult> {
 		try {
 			const response = await apiClient.post(
-				'/api/tasks/import',
+				`${workspaceApiPrefix()}/tasks/import`,
 				{ items },
 				{
 					params: {
@@ -224,19 +254,19 @@ export const apiTasksRepo: TasksRepo = {
 			);
 			return parseApiResponse(importTasksResultSchema, response.data);
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	},
 
 	async remove(projectId: string, id: string): Promise<void> {
 		try {
-			await apiClient.delete(`/api/tasks/${id}`, {
+			await apiClient.delete(`${workspaceApiPrefix()}/tasks/${id}`, {
 				params: {
 					projectId
 				}
 			});
 		} catch (error) {
-			throw new Error(toErrorMessage(error));
+			throw toApiError(error);
 		}
 	}
 };

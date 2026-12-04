@@ -17,8 +17,11 @@ export type UserSummaryRecord = UserRecord & {
 	taskCount: number;
 };
 
-export async function listUsers(db: DbClient = prisma): Promise<UserRecord[]> {
+export async function listUsers(workspaceId: string, db: DbClient = prisma): Promise<UserRecord[]> {
 	return db.user.findMany({
+		where: {
+			workspaceId
+		},
 		orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 		select: {
 			id: true,
@@ -29,8 +32,14 @@ export async function listUsers(db: DbClient = prisma): Promise<UserRecord[]> {
 	});
 }
 
-export async function listUsersWithTaskCount(db: DbClient = prisma): Promise<UserSummaryRecord[]> {
+export async function listUsersWithTaskCount(
+	workspaceId: string,
+	db: DbClient = prisma
+): Promise<UserSummaryRecord[]> {
 	const users = await db.user.findMany({
+		where: {
+			workspaceId
+		},
 		orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 		select: {
 			id: true,
@@ -55,12 +64,13 @@ export async function listUsersWithTaskCount(db: DbClient = prisma): Promise<Use
 }
 
 export async function createUserRecord(
-	params: { id: string; name: string },
+	params: { id: string; workspaceId: string; name: string },
 	db: DbClient = prisma
 ): Promise<UserRecord> {
 	const created = await db.user.create({
 		data: {
 			id: params.id,
+			workspaceId: params.workspaceId,
 			name: params.name,
 			isArchived: false
 		},
@@ -76,12 +86,14 @@ export async function createUserRecord(
 }
 
 export async function findUserById(
+	workspaceId: string,
 	userId: string,
 	db: DbClient = prisma
 ): Promise<UserRecord | null> {
-	return db.user.findUnique({
+	return db.user.findFirst({
 		where: {
-			id: userId
+			id: userId,
+			workspaceId
 		},
 		select: {
 			id: true,
@@ -94,6 +106,7 @@ export async function findUserById(
 
 export async function updateUserWhereUpdatedAt(
 	params: {
+		workspaceId: string;
 		userId: string;
 		expectedUpdatedAt: Date;
 		name: string;
@@ -104,6 +117,7 @@ export async function updateUserWhereUpdatedAt(
 	const updateResult = await db.user.updateMany({
 		where: {
 			id: params.userId,
+			workspaceId: params.workspaceId,
 			updatedAt: params.expectedUpdatedAt
 		},
 		data: {
@@ -137,12 +151,14 @@ export async function updateUserById(
 }
 
 export async function findUserUpdatedAtById(
+	workspaceId: string,
 	userId: string,
 	db: DbClient = prisma
 ): Promise<Date | null> {
-	const latest = await db.user.findUnique({
+	const latest = await db.user.findFirst({
 		where: {
-			id: userId
+			id: userId,
+			workspaceId
 		},
 		select: {
 			updatedAt: true

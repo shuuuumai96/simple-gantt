@@ -583,7 +583,7 @@
 		role="presentation"
 		onpointerdown={startTimelinePan}
 	>
-		<div class="relative min-w-full" style={`width: ${timelineWidth}px;`}>
+		<div class="relative flex min-h-full min-w-full flex-col" style={`width: ${timelineWidth}px;`}>
 			<div class="sticky top-0 z-20 border-b border-zinc-200 bg-[#fafafa]">
 				<div
 					class="flex h-6 border-b border-zinc-200/80 bg-zinc-100/70"
@@ -641,7 +641,7 @@
 				</div>
 			</div>
 
-			<div class="relative">
+			<div class="relative min-h-[240px] flex-1">
 				<div class="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
 					{#each weekendBands as band (band.key)}
 						<div

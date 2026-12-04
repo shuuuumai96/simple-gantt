@@ -28,27 +28,33 @@ export class ProjectOptimisticLockError extends Error {}
  * 並び順を含む project 一覧の現在状態を取得する。
  * UI 側で再並び替えや差分反映の基準に使うため、加工せず永続層の順序を返す。
  */
-export async function listProjectsUseCase(): Promise<ProjectRecord[]> {
-	return listProjects();
+export async function listProjectsUseCase(workspaceId: string): Promise<ProjectRecord[]> {
+	return listProjects(workspaceId);
 }
 
 /**
  * project 一覧画面で件数バッジを追加クエリなしに描画できるよう、
  * task 件数を含む集約結果を返す。
  */
-export async function listProjectSummariesUseCase(): Promise<ProjectSummaryRecord[]> {
-	return listProjectsWithTaskCount();
+export async function listProjectSummariesUseCase(
+	workspaceId: string
+): Promise<ProjectSummaryRecord[]> {
+	return listProjectsWithTaskCount(workspaceId);
 }
 
 /**
  * 新規 project を既存 project 群の末尾に追加する。
  * sortOrder をここで確定し、表示順の決定ロジックを呼び出し側へ漏らさない。
  */
-export async function createProjectUseCase(payload: CreateProjectInput): Promise<ProjectRecord> {
+export async function createProjectUseCase(
+	workspaceId: string,
+	payload: CreateProjectInput
+): Promise<ProjectRecord> {
 	return createProjectRecord({
 		id: `project-${crypto.randomUUID()}`,
+		workspaceId,
 		name: payload.name,
-		sortOrder: await nextProjectSortOrder()
+		sortOrder: await nextProjectSortOrder(workspaceId)
 	});
 }
 
@@ -57,11 +63,12 @@ export async function createProjectUseCase(payload: CreateProjectInput): Promise
  * 無言で上書きされる事故を防ぐ。
  */
 export async function updateProjectUseCase(
+	workspaceId: string,
 	projectId: string,
 	payload: UpdateProjectInput
 ): Promise<ProjectRecord | null> {
 	const expectedUpdatedAt = new Date(payload.updatedAt);
-	const existing = await findProjectById(projectId);
+	const existing = await findProjectById(workspaceId, projectId);
 	if (!existing) {
 		return null;
 	}
@@ -78,13 +85,14 @@ export async function updateProjectUseCase(
 	}
 
 	const updatedCount = await updateProjectWhereUpdatedAt({
+		workspaceId,
 		projectId,
 		expectedUpdatedAt,
 		name: nextName
 	});
 
 	if (updatedCount === 0) {
-		const latestUpdatedAt = await findProjectUpdatedAtById(projectId);
+		const latestUpdatedAt = await findProjectUpdatedAtById(workspaceId, projectId);
 		if (!latestUpdatedAt) {
 			return null;
 		}
@@ -102,16 +110,22 @@ export async function updateProjectUseCase(
 /**
  * project を削除する。Task は DB の onDelete: Cascade で同時に削除される。
  */
-export async function deleteProjectUseCase(projectId: string): Promise<boolean> {
-	return deleteProjectById(projectId);
+export async function deleteProjectUseCase(
+	workspaceId: string,
+	projectId: string
+): Promise<boolean> {
+	return deleteProjectById(workspaceId, projectId);
 }
 
 /**
  * 並び替え入力を「全件の完全順序」として検証してから、順序が変わった project のみ反映する。
  * 部分更新を許すと重複や欠落順序が生まれるため、全件一致を必須にする。
  */
-export async function reorderProjectsUseCase(ids: string[]): Promise<ProjectRecord[]> {
-	const projects = await listProjects();
+export async function reorderProjectsUseCase(
+	workspaceId: string,
+	ids: string[]
+): Promise<ProjectRecord[]> {
+	const projects = await listProjects(workspaceId);
 	if (projects.length !== ids.length) {
 		throw new ProjectModelValidationError('ids の件数が project 件数と一致しません。');
 	}
@@ -131,5 +145,5 @@ export async function reorderProjectsUseCase(ids: string[]): Promise<ProjectReco
 		}
 	});
 
-	return listProjects();
+	return listProjects(workspaceId);
 }

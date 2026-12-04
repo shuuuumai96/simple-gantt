@@ -68,8 +68,8 @@ describe('users usecases', () => {
 		];
 		listUsersMock.mockResolvedValueOnce(rows);
 
-		await expect(listUsersUseCase()).resolves.toEqual(rows);
-		expect(listUsersMock).toHaveBeenCalledTimes(1);
+		await expect(listUsersUseCase('ws-1')).resolves.toEqual(rows);
+		expect(listUsersMock).toHaveBeenCalledWith('ws-1');
 	});
 
 	it('listUserSummariesUseCase should return user summaries', async () => {
@@ -84,8 +84,8 @@ describe('users usecases', () => {
 		];
 		listUsersWithTaskCountMock.mockResolvedValueOnce(rows);
 
-		await expect(listUserSummariesUseCase()).resolves.toEqual(rows);
-		expect(listUsersWithTaskCountMock).toHaveBeenCalledTimes(1);
+		await expect(listUserSummariesUseCase('ws-1')).resolves.toEqual(rows);
+		expect(listUsersWithTaskCountMock).toHaveBeenCalledWith('ws-1');
 	});
 
 	it('createUserUseCase should create user with generated id', async () => {
@@ -99,10 +99,11 @@ describe('users usecases', () => {
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 
-		const actual = await createUserUseCase({ name: '田中' });
+		const actual = await createUserUseCase('ws-1', { name: '田中' });
 
 		expect(createUserRecordMock).toHaveBeenCalledWith({
 			id: 'user-uuid-1',
+			workspaceId: 'ws-1',
 			name: '田中'
 		});
 		expect(actual).toEqual({
@@ -118,7 +119,7 @@ describe('users usecases', () => {
 		findUserByIdMock.mockResolvedValueOnce(null);
 
 		await expect(
-			updateUserUseCase('user-missing', {
+			updateUserUseCase('ws-1', 'user-missing', {
 				name: '更新',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -136,7 +137,7 @@ describe('users usecases', () => {
 		findUserByIdMock.mockResolvedValueOnce(existing);
 
 		await expect(
-			updateUserUseCase('user-1', {
+			updateUserUseCase('ws-1', 'user-1', {
 				name: '田中',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -154,7 +155,7 @@ describe('users usecases', () => {
 		});
 
 		await expect(
-			updateUserUseCase('user-1', {
+			updateUserUseCase('ws-1', 'user-1', {
 				name: '更新',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -173,7 +174,7 @@ describe('users usecases', () => {
 		findUserUpdatedAtByIdMock.mockResolvedValueOnce(new Date('2026-02-20T00:00:00.000Z'));
 
 		await expect(
-			updateUserUseCase('user-1', {
+			updateUserUseCase('ws-1', 'user-1', {
 				name: '更新',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -196,7 +197,7 @@ describe('users usecases', () => {
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
-		const actual = await updateUserUseCase('user-1', {
+		const actual = await updateUserUseCase('ws-1', 'user-1', {
 			isArchived: true,
 			updatedAt: '2026-02-19T00:00:00.000Z'
 		});
@@ -229,7 +230,7 @@ describe('users usecases', () => {
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
-		const actual = await updateUserUseCase('user-1', {
+		const actual = await updateUserUseCase('ws-1', 'user-1', {
 			isArchived: false,
 			updatedAt: '2026-02-19T00:00:00.000Z'
 		});

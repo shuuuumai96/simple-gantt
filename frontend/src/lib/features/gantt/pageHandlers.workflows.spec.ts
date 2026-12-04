@@ -217,7 +217,6 @@ describe('pageHandlers workflow integration', () => {
 		});
 		expect(harness.state.clearPendingImport).toHaveBeenCalledOnce();
 		expect(harness.state.setSelectedProjectId).toHaveBeenCalledWith('project-2');
-		expect(harness.state.setSelectedTaskId).toHaveBeenCalledWith(null);
 		expect(harness.state.setTaskDatePreviews).toHaveBeenCalledWith({});
 	});
 

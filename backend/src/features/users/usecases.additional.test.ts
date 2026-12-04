@@ -61,7 +61,7 @@ describe('users usecases additional coverage', () => {
 		findUserByIdMock.mockResolvedValueOnce(existing);
 
 		await expect(
-			updateUserUseCase('user-1', {
+			updateUserUseCase('ws-1', 'user-1', {
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})
 		).resolves.toEqual(existing);
@@ -84,7 +84,7 @@ describe('users usecases additional coverage', () => {
 		});
 
 		await expect(
-			updateUserUseCase('user-1', {
+			updateUserUseCase('ws-1', 'user-1', {
 				name: '更新後',
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})
@@ -107,7 +107,7 @@ describe('users usecases additional coverage', () => {
 		findUserUpdatedAtByIdMock.mockResolvedValueOnce(null);
 
 		await expect(
-			updateUserUseCase('user-1', {
+			updateUserUseCase('ws-1', 'user-1', {
 				name: '更新後',
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})

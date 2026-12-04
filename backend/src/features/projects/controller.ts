@@ -26,8 +26,9 @@ function handleProjectValidationError(error: unknown): never {
 }
 
 export async function listProjectsController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	try {
-		const projects = await listProjectsUseCase();
+		const projects = await listProjectsUseCase(workspaceId);
 		return c.json(projects.map(toApiProject));
 	} catch (error) {
 		handleProjectValidationError(error);
@@ -35,8 +36,9 @@ export async function listProjectsController(c: Context) {
 }
 
 export async function listProjectSummariesController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	try {
-		const projects = await listProjectSummariesUseCase();
+		const projects = await listProjectSummariesUseCase(workspaceId);
 		return c.json(projects.map(toApiProjectSummary));
 	} catch (error) {
 		handleProjectValidationError(error);
@@ -44,10 +46,11 @@ export async function listProjectSummariesController(c: Context) {
 }
 
 export async function createProjectController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const payload = createProjectSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const created = await createProjectUseCase(payload);
+		const created = await createProjectUseCase(workspaceId, payload);
 		return c.json(toApiProject(created), HTTP_STATUS.CREATED);
 	} catch (error) {
 		handleProjectValidationError(error);
@@ -55,11 +58,12 @@ export async function createProjectController(c: Context) {
 }
 
 export async function updateProjectController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = c.req.param('id');
 	const payload = updateProjectSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const updated = await updateProjectUseCase(projectId, payload);
+		const updated = await updateProjectUseCase(workspaceId, projectId, payload);
 		if (!updated) {
 			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'project not found' });
 		}
@@ -70,10 +74,11 @@ export async function updateProjectController(c: Context) {
 }
 
 export async function deleteProjectController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = c.req.param('id');
 
 	try {
-		const deleted = await deleteProjectUseCase(projectId);
+		const deleted = await deleteProjectUseCase(workspaceId, projectId);
 		if (!deleted) {
 			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'project not found' });
 		}
@@ -84,10 +89,11 @@ export async function deleteProjectController(c: Context) {
 }
 
 export async function reorderProjectsController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const payload = reorderProjectsSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const reordered = await reorderProjectsUseCase(payload.ids);
+		const reordered = await reorderProjectsUseCase(workspaceId, payload.ids);
 		return c.json(reordered.map(toApiProject));
 	} catch (error) {
 		handleProjectValidationError(error);

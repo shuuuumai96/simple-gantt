@@ -1,555 +1,179 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import ActionFeedbackBanner from '$lib/components/gantt/ActionFeedbackBanner.svelte';
-	import GanttTimelinePane from '$lib/components/gantt/GanttTimelinePane.svelte';
-	import GanttToolbar from '$lib/components/gantt/GanttToolbar.svelte';
-	import MembersModal from '$lib/components/gantt/MembersModal.svelte';
-	import PendingImportAlert from '$lib/components/gantt/PendingImportAlert.svelte';
-	import ProjectsModal from '$lib/components/gantt/ProjectsModal.svelte';
-	import SettingsModal from '$lib/components/gantt/SettingsModal.svelte';
-	import TaskInspector from '$lib/components/gantt/TaskInspector.svelte';
-	import TaskListPane from '$lib/components/gantt/TaskListPane.svelte';
-	import WorkspaceSidebar from '$lib/components/gantt/WorkspaceSidebar.svelte';
-	import { type ModalMode } from '$lib/features/gantt/actions';
-	import type { TaskImportRow } from '$lib/features/gantt/import';
-	import type { TaskFilters } from '$lib/features/gantt/filterStorage';
-	import { mountGanttPageLifecycle } from '$lib/features/gantt/lifecycle';
-	import { LIST_COLUMN_DEFAULT_WIDTHS } from '$lib/features/gantt/listColumns';
-	import { createGanttPageEffects } from '$lib/features/gantt/pageEffects';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { workspacesRepo } from '$lib/data/workspaces/repo';
 	import {
-		buildAssigneeNamesByTaskId,
-		ensureSelectedTaskId,
-		filterTasksByFilters,
-		hasActiveTaskFilters,
-		isTaskOverdue,
-		indexTasksById,
-		orderTasksForDisplay,
-		type TaskFormInput
-	} from '$lib/features/gantt/state';
-	import { createGanttPageHandlers } from '$lib/features/gantt/pageHandlers';
-	import { toastOut } from '$lib/features/gantt/motion';
-	import { createGanttPageViewBindings } from '$lib/features/gantt/pageViewBindings';
-	import { resolvePollIntervalMs } from '$lib/shared/polling';
-	import type { ListColumnWidths, TaskDateRange, ZoomLevel } from '$lib/features/gantt/types';
-	import type { UndoTaskUpdate } from '$lib/features/gantt/undo';
-	import { tasksStore } from '$lib/stores/tasksStore';
-	import { tasksRepo, type Project, type Task, type User } from '$lib/data/tasks/repo';
+		getLastVisitedWorkspaceId,
+		loadWorkspaceHistory,
+		markJustCreatedWorkspace,
+		recordWorkspaceVisit,
+		type VisitedWorkspace
+	} from '$lib/features/workspaces/historyStorage';
 
-	const FILTERS_STORAGE_KEY = 'simple-gantt:task-filters:v1';
-	const PROJECT_STORAGE_KEY = 'simple-gantt:selected-project:v1';
-	const SIDEBAR_STORAGE_KEY = 'simple-gantt:sidebar-collapsed:v1';
-	const DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS = resolvePollIntervalMs(
-		15_000,
-		'VITE_GANTT_SYNC_POLL_INTERVAL_MS',
-		'PUBLIC_GANTT_SYNC_POLL_INTERVAL_MS',
-		'VITE_SYNC_POLL_INTERVAL_MS',
-		'PUBLIC_SYNC_POLL_INTERVAL_MS'
-	);
-	const EMPTY_TASK_FORM: TaskFormInput = {
-		title: '',
-		note: '',
-		startDate: '',
-		endDate: '',
-		progress: 0,
-		assigneeIds: [],
-		predecessorTaskIds: []
-	};
-	const DEFAULT_TASK_FILTERS: TaskFilters = {
-		query: '',
-		assignee: '',
-		status: 'all',
-		rangeStart: '',
-		rangeEnd: ''
-	};
-
-	let tasks = $state<Task[]>([]);
-	let projects = $state<Project[]>([]);
-	let users = $state<User[]>([]);
-	let selectedProjectId = $state('');
-	let selectedTaskId = $state<string | null>(null);
-	let zoom = $state<ZoomLevel>('day');
-	let actionError = $state('');
-	let actionSuccess = $state('');
-
-	let isModalOpen = $state(false);
-	let isMembersModalOpen = $state(false);
-	let isProjectsModalOpen = $state(false);
-	let isSettingsModalOpen = $state(false);
-	let isSidebarCollapsed = $state(false);
-	let isMobileSidebarOpen = $state(false);
-	let modalMode = $state<ModalMode>('create');
-	let taskForm = $state<TaskFormInput>({ ...EMPTY_TASK_FORM });
-	let editingTaskId = $state<string | null>(null);
-	let formError = $state('');
+	let name = $state('');
+	let password = $state('');
+	let showPassword = $state(false);
 	let isSubmitting = $state(false);
-	let isUndoing = $state(false);
-	let isImporting = $state(false);
-	let isExporting = $state(false);
-	let listColumnWidths = $state<ListColumnWidths>([...LIST_COLUMN_DEFAULT_WIDTHS]);
-	let isListColumnAuto = $state(true);
+	let error = $state('');
+	let isCheckingRedirect = $state(true);
+	let visitedWorkspaces = $state<VisitedWorkspace[]>([]);
 
-	let taskFilters = $state<TaskFilters>({ ...DEFAULT_TASK_FILTERS });
-	let isFilterStorageReady = $state(false);
-	let isProjectStorageReady = $state(false);
-	let isInitialLoadCompleted = $state(false);
-
-	let taskDatePreviews = $state<Record<string, TaskDateRange>>({});
-	let pendingImportRows = $state<TaskImportRow[] | null>(null);
-	let pendingImportFileName = $state('');
-	let pendingMissingAssigneeNames = $state<string[]>([]);
-	let lastUndoAction = $state<UndoTaskUpdate | null>(null);
-	let scrollToTodayRequest = $state(0);
-
-	const orderedTasks = $derived.by(() => orderTasksForDisplay(tasks));
-	const selectedProject = $derived.by(
-		() => projects.find((project) => project.id === selectedProjectId) ?? null
-	);
-	const canExportTasks = $derived.by(
-		() => selectedProjectId.length > 0 && orderedTasks.length > 0 && !isExporting
-	);
-	const hasActiveFilters = $derived.by(() => hasActiveTaskFilters(taskFilters));
-	const visibleTasks = $derived.by(() => filterTasksByFilters(orderedTasks, taskFilters));
-	const overdueCount = $derived.by(() => visibleTasks.filter((task) => isTaskOverdue(task)).length);
-
-	const selectedTask = $derived.by(() => {
-		if (!selectedTaskId) {
-			return null;
-		}
-		return visibleTasks.find((task) => task.id === selectedTaskId) ?? null;
-	});
-	const taskById = $derived.by(() => indexTasksById(orderedTasks));
-	const assigneeNamesByTaskId = $derived.by(() => buildAssigneeNamesByTaskId(orderedTasks, users));
-	const activeUsers = $derived.by(() => users.filter((user) => !user.isArchived));
-	const filterableUsers = $derived.by(() => {
-		const activeUserIds = new Set(activeUsers.map((user) => user.id));
-		const assignedUserIds = new Set(orderedTasks.flatMap((task) => task.assigneeIds));
-		const extraUsers = users.filter(
-			(user) => !activeUserIds.has(user.id) && assignedUserIds.has(user.id)
-		);
-		return [...activeUsers, ...extraUsers];
-	});
-
-	const taskCountByUserId = $derived.by(() => {
-		const counts: Record<string, number> = {};
-		for (const task of orderedTasks) {
-			for (const assigneeId of task.assigneeIds) {
-				counts[assigneeId] = (counts[assigneeId] ?? 0) + 1;
-			}
-		}
-		return counts;
-	});
-	const unassignedTaskCount = $derived.by(
-		() => orderedTasks.filter((task) => task.assigneeIds.length === 0).length
-	);
-	const projectAssigneeIds = $derived.by(
-		() => new Set(orderedTasks.flatMap((task) => task.assigneeIds))
-	);
-
-	const taskListPaneWidth = $derived(listColumnWidths.reduce((total, width) => total + width, 0));
-
-	function setSidebarCollapsed(nextCollapsed: boolean): void {
-		isSidebarCollapsed = nextCollapsed;
-		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(SIDEBAR_STORAGE_KEY, nextCollapsed ? '1' : '0');
-		}
-	}
+	const canSubmit = $derived(name.trim().length > 0 && !isSubmitting);
 
 	onMount(() => {
-		actionError = '';
-		if (typeof localStorage !== 'undefined') {
-			isSidebarCollapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
-		}
-		return mountGanttPageLifecycle({
-			store: tasksStore,
-			refreshProject: (projectId) => tasksStore.refresh(projectId),
-			filtersStorageKey: FILTERS_STORAGE_KEY,
-			projectStorageKey: PROJECT_STORAGE_KEY,
-			defaultSyncPollIntervalMs: DEFAULT_GANTT_SYNC_POLL_INTERVAL_MS,
-			getSyncState: () => ({
-				selectedProjectId,
-				isSubmitting:
-					isSubmitting ||
-					isModalOpen ||
-					isMembersModalOpen ||
-					isProjectsModalOpen ||
-					isSettingsModalOpen,
-				isInitialized: isInitialLoadCompleted
-			}),
-			onTaskFiltersRestored: (filters) => (taskFilters = { ...filters }),
-			onStorageReady: () => {
-				isFilterStorageReady = true;
-				isProjectStorageReady = true;
-			},
-			onTasks: (nextTasks) => {
-				tasks = nextTasks;
-				selectedTaskId = ensureSelectedTaskId(nextTasks, selectedTaskId);
-			},
-			onProjects: (nextProjects) => (projects = nextProjects),
-			onUsers: (nextUsers) => (users = nextUsers),
-			onSyncError: (message) => (actionError = message),
-			onInitializeSuccess: (projectId) => {
-				selectedProjectId = projectId;
-				isInitialLoadCompleted = true;
-			},
-			onInitializeError: (message) => {
-				selectedProjectId = '';
-				selectedTaskId = null;
-				actionError = message;
-				isInitialLoadCompleted = true;
-			}
-		});
-	});
-
-	const pageEffects = createGanttPageEffects({
-		state: {
-			read: () => ({
-				visibleTasks,
-				selectedTaskId,
-				isListColumnAuto,
-				orderedTasks,
-				users,
-				filterableUsers,
-				taskFilters,
-				hasActiveFilters,
-				isFilterStorageReady,
-				isProjectStorageReady,
-				selectedProjectId,
-				taskDatePreviews
-			}),
-			setSelectedTaskId: (taskId) => (selectedTaskId = taskId),
-			setListColumnWidths: (widths) => (listColumnWidths = widths),
-			setTaskFilters: (filters) => (taskFilters = filters),
-			setTaskDatePreviews: (previews) => (taskDatePreviews = previews)
-		},
-		storage: {
-			getStorage: () => (typeof localStorage === 'undefined' ? undefined : localStorage),
-			filtersStorageKey: FILTERS_STORAGE_KEY,
-			projectStorageKey: PROJECT_STORAGE_KEY
-		}
-	});
-
-	$effect(pageEffects.syncSelectedTask);
-	$effect(pageEffects.syncAutoListColumns);
-	$effect(pageEffects.persistTaskFilters);
-	$effect(pageEffects.persistSelectedProject);
-	$effect(pageEffects.sanitizeAssigneeFilter);
-	$effect(pageEffects.trimTaskDatePreviews);
-
-	function clearPendingImport(): void {
-		pendingImportRows = null;
-		pendingImportFileName = '';
-		pendingMissingAssigneeNames = [];
-	}
-
-	function closeModal(): void {
-		isModalOpen = false;
-		formError = '';
-		isSubmitting = false;
-		editingTaskId = null;
-	}
-
-	function jumpToToday(): void {
-		scrollToTodayRequest += 1;
-	}
-
-	async function handleMembersChanged(): Promise<void> {
-		await tasksStore.loadUsers();
-	}
-
-	async function handleProjectsChanged(options?: { selectProjectId?: string }): Promise<void> {
-		const loadedProjects = await tasksStore.loadProjects();
-		if (options?.selectProjectId) {
-			await changeProject(options.selectProjectId);
+		visitedWorkspaces = loadWorkspaceHistory();
+		const forceNew =
+			typeof window !== 'undefined' &&
+			(new URLSearchParams(window.location.search).get('new') === '1' ||
+				Boolean((window.history.state as { forceNew?: boolean } | null)?.forceNew));
+		const lastWorkspaceId = getLastVisitedWorkspaceId();
+		if (!forceNew && lastWorkspaceId) {
+			void goto(resolve(`/w/${encodeURIComponent(lastWorkspaceId)}`), { replaceState: true });
 			return;
 		}
-		if (loadedProjects.length === 0) {
-			selectedProjectId = '';
-			selectedTaskId = null;
-			tasks = [];
+		isCheckingRedirect = false;
+	});
+
+	async function handleCreate(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const trimmedName = name.trim();
+		if (!trimmedName) {
+			error = 'ワークスペース名は必須です。';
 			return;
 		}
-		if (!loadedProjects.some((project) => project.id === selectedProjectId)) {
-			await changeProject(loadedProjects[0].id);
+
+		isSubmitting = true;
+		error = '';
+		try {
+			const created = await workspacesRepo.create({
+				name: trimmedName,
+				password: password.length > 0 ? password : undefined
+			});
+			recordWorkspaceVisit(created);
+			markJustCreatedWorkspace(created.id);
+			await goto(resolve(`/w/${encodeURIComponent(created.id)}`));
+		} catch (createError) {
+			error =
+				createError instanceof Error ? createError.message : 'ワークスペースの作成に失敗しました。';
+		} finally {
+			isSubmitting = false;
 		}
-	}
-
-	const {
-		setZoom,
-		resetFilters,
-		setListColumnWidths,
-		autoFitListColumns,
-		selectTask,
-		getAssigneeNames,
-		getAssigneeSummary,
-		hasDependencyViolation,
-		getDisplayStart,
-		getDisplayEnd
-	} = createGanttPageViewBindings({
-		state: {
-			read: () => ({
-				assigneeNamesByTaskId,
-				orderedTasks,
-				users,
-				taskDatePreviews,
-				taskById
-			}),
-			setIsListColumnAuto: (value) => (isListColumnAuto = value),
-			setListColumnWidths: (widths) => (listColumnWidths = widths),
-			setSelectedTaskId: (taskId) => (selectedTaskId = taskId),
-			setTaskFilters: (filters) => (taskFilters = filters),
-			setZoom: (nextZoom) => (zoom = nextZoom)
-		},
-		defaultTaskFilters: DEFAULT_TASK_FILTERS
-	});
-
-	const {
-		changeProject,
-		exportTasks,
-		importTasks,
-		cancelPendingImport,
-		createMissingUsersAndContinue,
-		createAssigneeInModal,
-		quickCreateTask,
-		reorderTasks,
-		openCreateModal,
-		openEditModal,
-		submitTask,
-		deleteSelectedTask,
-		commitTaskDateRange,
-		undoLastChange,
-		toggleFormAssignee,
-		toggleFormPredecessor,
-		setTaskDatePreview,
-		clearTaskDatePreview
-	} = createGanttPageHandlers({
-		state: {
-			read: () => ({
-				editingTaskId,
-				lastUndoAction,
-				modalMode,
-				orderedTasks,
-				pendingImportRows,
-				pendingMissingAssigneeNames,
-				selectedProjectId,
-				selectedProjectName: selectedProject?.name ?? selectedProjectId,
-				selectedTask,
-				taskById,
-				taskDatePreviews,
-				taskForm,
-				users
-			}),
-			clearPendingImport,
-			closeModal,
-			setActionError: (message) => (actionError = message),
-			setActionSuccess: (message) => (actionSuccess = message),
-			setEditingTaskId: (taskId) => (editingTaskId = taskId),
-			setFormError: (message) => (formError = message),
-			setIsExporting: (value) => (isExporting = value),
-			setIsImporting: (value) => (isImporting = value),
-			setIsModalOpen: (value) => (isModalOpen = value),
-			setIsSubmitting: (value) => (isSubmitting = value),
-			setIsUndoing: (value) => (isUndoing = value),
-			setModalMode: (value) => (modalMode = value),
-			setPendingImportState: (value) => {
-				pendingImportRows = value.rows;
-				pendingImportFileName = value.fileName;
-				pendingMissingAssigneeNames = value.missingAssigneeNames;
-			},
-			setSelectedProjectId: (projectId) => (selectedProjectId = projectId),
-			setSelectedTaskId: (taskId) => (selectedTaskId = taskId),
-			setTaskDatePreviews: (previews) => (taskDatePreviews = previews),
-			setTaskForm: (value) => (taskForm = value),
-			setUndoAction: (value) => (lastUndoAction = value)
-		},
-		deps: {
-			store: tasksStore,
-			createUser: (input) => tasksRepo.createUser(input),
-			isBrowser: () => typeof window !== 'undefined',
-			confirmDelete: (taskTitle) => window.confirm(`"${taskTitle}" を削除します。よろしいですか？`),
-			emptyTaskForm: EMPTY_TASK_FORM
-		}
-	});
-
-	async function handleDeleteFromInspector(): Promise<void> {
-		await deleteSelectedTask();
-		closeModal();
 	}
 </script>
 
-<div class="flex h-screen overflow-hidden bg-white text-zinc-900 select-none">
-	<WorkspaceSidebar
-		{projects}
-		{selectedProjectId}
-		activeMemberCount={activeUsers.length}
-		isCollapsed={isSidebarCollapsed}
-		isMobileOpen={isMobileSidebarOpen}
-		onSelectProject={(projectId) => void changeProject(projectId)}
-		onOpenProjects={() => (isProjectsModalOpen = true)}
-		onOpenMembers={() => (isMembersModalOpen = true)}
-		onOpenSettings={() => (isSettingsModalOpen = true)}
-		onToggleCollapse={() => setSidebarCollapsed(!isSidebarCollapsed)}
-		onCloseMobile={() => (isMobileSidebarOpen = false)}
-	/>
-
-	<div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-		<GanttToolbar
-			selectedProjectName={selectedProject?.name ?? ''}
-			totalTasks={orderedTasks.length}
-			matchedTasks={visibleTasks.length}
-			{overdueCount}
-			users={filterableUsers}
-			{taskCountByUserId}
-			unassignedCount={unassignedTaskCount}
-			query={taskFilters.query}
-			assignee={taskFilters.assignee}
-			status={taskFilters.status}
-			rangeStart={taskFilters.rangeStart}
-			rangeEnd={taskFilters.rangeEnd}
-			{zoom}
-			{hasActiveFilters}
-			hasProject={selectedProjectId.length > 0 && projects.length > 0}
-			{isSidebarCollapsed}
-			importDisabled={selectedProjectId.length === 0 || pendingMissingAssigneeNames.length > 0}
-			{isImporting}
-			exportDisabled={!canExportTasks}
-			{isExporting}
-			onOpenMobileSidebar={() => (isMobileSidebarOpen = true)}
-			onExpandSidebar={() => setSidebarCollapsed(false)}
-			onQueryChange={(value) => (taskFilters.query = value)}
-			onAssigneeChange={(value) => (taskFilters.assignee = value)}
-			onStatusChange={(value) => (taskFilters.status = value)}
-			onRangeStartChange={(value) => (taskFilters.rangeStart = value)}
-			onRangeEndChange={(value) => (taskFilters.rangeEnd = value)}
-			onResetFilters={resetFilters}
-			onJumpToToday={jumpToToday}
-			onZoomChange={setZoom}
-			onCreate={openCreateModal}
-			onImport={(file) => void importTasks(file)}
-			onExport={(format) => void exportTasks(format)}
-			onAutoFit={autoFitListColumns}
-			onOpenSettings={() => (isSettingsModalOpen = true)}
-		/>
-
-		<ActionFeedbackBanner {actionError} {actionSuccess} />
-		{#if pendingMissingAssigneeNames.length > 0}
-			<PendingImportAlert
-				fileName={pendingImportFileName}
-				missingAssigneeNames={pendingMissingAssigneeNames}
-				{isImporting}
-				onContinue={() => void createMissingUsersAndContinue()}
-				onCancel={cancelPendingImport}
-			/>
-		{/if}
-
-		<main class="min-h-0 flex-1 overflow-auto bg-white">
-			<div
-				class="grid min-h-full min-w-0 grid-cols-1 content-start lg:grid-cols-[var(--task-pane-width)_minmax(0,1fr)] lg:content-stretch"
-				style={`--task-pane-width: ${taskListPaneWidth}px;`}
-			>
-				<TaskListPane
-					tasks={visibleTasks}
-					totalTasks={orderedTasks.length}
-					isFiltered={hasActiveFilters}
-					hasProject={selectedProjectId.length > 0 && projects.length > 0}
-					{selectedTaskId}
-					{getDisplayStart}
-					{getDisplayEnd}
-					{getAssigneeNames}
-					{isTaskOverdue}
-					{hasDependencyViolation}
-					columnWidths={listColumnWidths}
-					onSelect={selectTask}
-					onEdit={openEditModal}
-					onQuickCreate={quickCreateTask}
-					onReorder={reorderTasks}
-					onColumnWidthsChange={setListColumnWidths}
-				/>
-				<GanttTimelinePane
-					tasks={visibleTasks}
-					{selectedTaskId}
-					{zoom}
-					{scrollToTodayRequest}
-					{getAssigneeSummary}
-					{isTaskOverdue}
-					{hasDependencyViolation}
-					onSelect={selectTask}
-					onEdit={openEditModal}
-					onPreviewChange={setTaskDatePreview}
-					onPreviewClear={clearTaskDatePreview}
-					onCommitDates={commitTaskDateRange}
-				/>
+{#if !isCheckingRedirect}
+	<div class="flex min-h-screen flex-col items-center justify-center bg-[#f7f7f8] px-4 py-10">
+		<div class="w-full max-w-md rounded-xl border border-zinc-200 bg-white p-6 shadow-xs">
+			<div class="mb-6 flex items-center gap-2.5">
+				<svg
+					class="h-5 w-5 shrink-0 text-zinc-900"
+					viewBox="0 0 20 20"
+					fill="none"
+					aria-hidden="true"
+				>
+					<rect x="2" y="3" width="9" height="3.2" rx="1" fill="currentColor" />
+					<rect x="6" y="8.4" width="10" height="3.2" rx="1" fill="#0f766e" />
+					<rect x="9" y="13.8" width="9" height="3.2" rx="1" fill="currentColor" opacity="0.45" />
+				</svg>
+				<h1 class="text-[15px] font-bold tracking-tight text-zinc-950">Simple Gantt</h1>
 			</div>
-		</main>
-	</div>
 
-	{#if lastUndoAction !== null}
-		<div
-			class="motion-toast fixed bottom-4 left-1/2 z-40 flex items-center gap-3 rounded-lg bg-zinc-900 px-4 py-2.5 text-sm text-zinc-100 shadow-lg"
-			out:toastOut
-			role="status"
-			aria-live="polite"
-		>
-			<span>日程を更新しました</span>
-			<button
-				type="button"
-				class="motion-press rounded-md bg-teal-600 px-3 py-1 text-sm font-medium text-white hover:bg-teal-500 disabled:opacity-45"
-				onclick={() => void undoLastChange()}
-				disabled={isUndoing}
-				title="直前の変更を元に戻す"
-			>
-				{isUndoing ? '戻し中...' : '元に戻す'}
-			</button>
-			<button
-				type="button"
-				class="inline-flex h-6 w-6 items-center justify-center rounded text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
-				onclick={() => (lastUndoAction = null)}
-				aria-label="通知を閉じる"
-			>
-				<i class="bi bi-x text-base" aria-hidden="true"></i>
-			</button>
+			<form class="space-y-4" onsubmit={(event) => void handleCreate(event)}>
+				{#if error}
+					<div
+						class="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+						role="alert"
+					>
+						{error}
+					</div>
+				{/if}
+
+				<div>
+					<label
+						for="welcome-workspace-name"
+						class="mb-1.5 block text-xs font-medium text-zinc-700"
+					>
+						ワークスペース名
+					</label>
+					<input
+						id="welcome-workspace-name"
+						type="text"
+						maxlength="100"
+						required
+						placeholder="例: 開発チーム / Web制作案件"
+						class="h-9.5 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none"
+						bind:value={name}
+					/>
+				</div>
+
+				<div>
+					<label
+						for="welcome-workspace-password"
+						class="mb-1.5 flex items-center justify-between text-xs font-medium text-zinc-700"
+					>
+						<span>パスワード</span>
+						<span class="font-normal text-zinc-400">任意</span>
+					</label>
+					<div class="relative">
+						<input
+							id="welcome-workspace-password"
+							type={showPassword ? 'text' : 'password'}
+							maxlength="128"
+							autocomplete="new-password"
+							placeholder="設定すると入室時にパスワードが必要になります"
+							class="h-9.5 w-full rounded-md border border-zinc-300 bg-white pr-9 pl-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-teal-700 focus:outline-none"
+							bind:value={password}
+						/>
+						{#if password.length > 0}
+							<button
+								type="button"
+								class="absolute top-1/2 right-2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-zinc-400 transition hover:text-zinc-700"
+								aria-label={showPassword ? 'パスワードを隠す' : 'パスワードを表示'}
+								onclick={() => (showPassword = !showPassword)}
+							>
+								<i
+									class={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'} text-xs`}
+									aria-hidden="true"
+								></i>
+							</button>
+						{/if}
+					</div>
+				</div>
+
+				<button
+					type="submit"
+					class="motion-press h-10 w-full rounded-md bg-zinc-900 text-sm font-medium text-white transition hover:bg-zinc-800 disabled:opacity-45"
+					disabled={!canSubmit}
+				>
+					{isSubmitting ? '作成中...' : 'ワークスペースを作成'}
+				</button>
+			</form>
+
+			<p class="mt-4 text-xs leading-relaxed text-zinc-500">
+				すでにチームで作成済みの場合は、共有された招待URLをそのまま開いてください。
+			</p>
+
+			{#if visitedWorkspaces.length > 0}
+				<div class="mt-5 border-t border-zinc-200 pt-4">
+					<p class="mb-1.5 text-xs font-medium text-zinc-500">参加済みのワークスペース</p>
+					<div class="space-y-0.5">
+						{#each visitedWorkspaces.slice(0, 5) as ws (ws.id)}
+							<button
+								type="button"
+								class="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-950"
+								onclick={() => void goto(resolve(`/w/${encodeURIComponent(ws.id)}`))}
+							>
+								<span class="truncate">{ws.name}</span>
+								{#if ws.hasPassword}
+									<i class="bi bi-lock-fill shrink-0 text-[10px] text-zinc-400" aria-hidden="true"
+									></i>
+								{/if}
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
 		</div>
-	{/if}
-
-	<TaskInspector
-		open={isModalOpen}
-		mode={modalMode}
-		title={taskForm.title}
-		note={taskForm.note}
-		startDate={taskForm.startDate}
-		endDate={taskForm.endDate}
-		progress={taskForm.progress}
-		{users}
-		{projectAssigneeIds}
-		tasks={orderedTasks}
-		currentTaskId={editingTaskId}
-		assigneeIds={taskForm.assigneeIds}
-		predecessorTaskIds={taskForm.predecessorTaskIds}
-		error={formError}
-		{isSubmitting}
-		onClose={closeModal}
-		onSubmit={submitTask}
-		onDelete={() => void handleDeleteFromInspector()}
-		onTitleChange={(value) => (taskForm.title = value)}
-		onNoteChange={(value) => (taskForm.note = value)}
-		onStartDateChange={(value) => (taskForm.startDate = value)}
-		onEndDateChange={(value) => (taskForm.endDate = value)}
-		onProgressChange={(value) => (taskForm.progress = value)}
-		onToggleAssignee={toggleFormAssignee}
-		onCreateUser={createAssigneeInModal}
-		onTogglePredecessor={toggleFormPredecessor}
-	/>
-
-	<MembersModal
-		open={isMembersModalOpen}
-		onClose={() => (isMembersModalOpen = false)}
-		onChanged={handleMembersChanged}
-	/>
-
-	<ProjectsModal
-		open={isProjectsModalOpen}
-		onClose={() => (isProjectsModalOpen = false)}
-		onChanged={handleProjectsChanged}
-	/>
-
-	<SettingsModal open={isSettingsModalOpen} onClose={() => (isSettingsModalOpen = false)} />
-</div>
+	</div>
+{/if}

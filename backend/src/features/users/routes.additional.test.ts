@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
 	createUserUseCaseMock,
+	findWorkspaceAuthByIdMock,
 	listUserSummariesUseCaseMock,
 	listUsersUseCaseMock,
 	updateUserUseCaseMock,
@@ -13,6 +14,7 @@ const {
 
 	return {
 		createUserUseCaseMock: vi.fn(),
+		findWorkspaceAuthByIdMock: vi.fn(),
 		listUserSummariesUseCaseMock: vi.fn(),
 		listUsersUseCaseMock: vi.fn(),
 		updateUserUseCaseMock: vi.fn(),
@@ -20,6 +22,10 @@ const {
 		UserOptimisticLockErrorMock
 	};
 });
+
+vi.mock('../workspaces/repository', () => ({
+	findWorkspaceAuthById: findWorkspaceAuthByIdMock
+}));
 
 vi.mock('./usecases', () => ({
 	createUserUseCase: createUserUseCaseMock,
@@ -35,14 +41,19 @@ import { createApp } from '../../app';
 describe('user routes additional cases', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		findWorkspaceAuthByIdMock.mockResolvedValue({
+			id: 'ws-1',
+			passwordHash: null,
+			authVersion: 1
+		});
 	});
 
-	it('GET /api/users should return 400 when listing fails with a validation error', async () => {
+	it('GET /api/workspaces/:workspaceId/users should return 400 when listing fails with a validation error', async () => {
 		listUsersUseCaseMock.mockRejectedValueOnce(
 			new UserModelValidationErrorMock('user list validation failed')
 		);
 
-		const response = await createApp().request('/api/users');
+		const response = await createApp().request('/api/workspaces/ws-1/users');
 
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
@@ -50,12 +61,12 @@ describe('user routes additional cases', () => {
 		});
 	});
 
-	it('GET /api/users/summary should return 400 when listing fails with a validation error', async () => {
+	it('GET /api/workspaces/:workspaceId/users/summary should return 400 when listing fails with a validation error', async () => {
 		listUserSummariesUseCaseMock.mockRejectedValueOnce(
 			new UserModelValidationErrorMock('user summary validation failed')
 		);
 
-		const response = await createApp().request('/api/users/summary');
+		const response = await createApp().request('/api/workspaces/ws-1/users/summary');
 
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
@@ -63,12 +74,12 @@ describe('user routes additional cases', () => {
 		});
 	});
 
-	it('POST /api/users should return 400 when creation fails with a validation error', async () => {
+	it('POST /api/workspaces/:workspaceId/users should return 400 when creation fails with a validation error', async () => {
 		createUserUseCaseMock.mockRejectedValueOnce(
 			new UserModelValidationErrorMock('user creation validation failed')
 		);
 
-		const response = await createApp().request('/api/users', {
+		const response = await createApp().request('/api/workspaces/ws-1/users', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -84,7 +95,7 @@ describe('user routes additional cases', () => {
 		});
 	});
 
-	it('PATCH /api/users/:id should return the updated user', async () => {
+	it('PATCH /api/workspaces/:workspaceId/users/:id should return the updated user', async () => {
 		updateUserUseCaseMock.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '更新後',
@@ -92,7 +103,7 @@ describe('user routes additional cases', () => {
 			updatedAt: new Date('2026-03-02T00:00:00.000Z')
 		});
 
-		const response = await createApp().request('/api/users/user-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/users/user-1', {
 			method: 'PATCH',
 			headers: {
 				'Content-Type': 'application/json'

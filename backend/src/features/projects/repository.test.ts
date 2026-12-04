@@ -30,10 +30,19 @@ describe('projects repository', () => {
 		];
 		prismaMock.project.findMany.mockResolvedValueOnce(rows);
 
-		const actual = await listProjects();
+		const actual = await listProjects('ws-1');
 
 		expect(prismaMock.project.findMany).toHaveBeenCalledWith({
-			orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }]
+			where: {
+				workspaceId: 'ws-1'
+			},
+			orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+			select: {
+				id: true,
+				name: true,
+				sortOrder: true,
+				updatedAt: true
+			}
 		});
 		expect(actual).toEqual(rows);
 	});
@@ -51,9 +60,12 @@ describe('projects repository', () => {
 			}
 		]);
 
-		const actual = await listProjectsWithTaskCount();
+		const actual = await listProjectsWithTaskCount('ws-1');
 
 		expect(prismaMock.project.findMany).toHaveBeenCalledWith({
+			where: {
+				workspaceId: 'ws-1'
+			},
 			orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 			select: {
 				id: true,

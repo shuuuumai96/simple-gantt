@@ -40,6 +40,14 @@ vi.mock('./usecases', () => ({
 	updateTaskUseCase: updateTaskUseCaseMock
 }));
 
+vi.mock('../workspaces/repository', () => ({
+	findWorkspaceAuthById: vi.fn(async () => ({
+		id: 'ws-1',
+		passwordHash: null,
+		authVersion: 1
+	}))
+}));
+
 import { createApp } from '../../app';
 
 describe('task routes additional cases', () => {
@@ -52,7 +60,9 @@ describe('task routes additional cases', () => {
 			new ProjectNotFoundErrorMock('project not found: project-missing')
 		);
 
-		const response = await createApp().request('/api/tasks?projectId=project-missing');
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks?projectId=project-missing'
+		);
 
 		expect(response.status).toBe(404);
 		await expect(response.json()).resolves.toEqual({
@@ -65,21 +75,24 @@ describe('task routes additional cases', () => {
 			new ProjectNotFoundErrorMock('project not found: project-missing')
 		);
 
-		const response = await createApp().request('/api/tasks?projectId=project-missing', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				title: '実装',
-				note: '',
-				startDate: '2026-03-01',
-				endDate: '2026-03-02',
-				progress: 0,
-				assigneeIds: [],
-				predecessorTaskIds: []
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks?projectId=project-missing',
+			{
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					title: '実装',
+					note: '',
+					startDate: '2026-03-01',
+					endDate: '2026-03-02',
+					progress: 0,
+					assigneeIds: [],
+					predecessorTaskIds: []
+				})
+			}
+		);
 
 		expect(response.status).toBe(404);
 		await expect(response.json()).resolves.toEqual({
@@ -90,16 +103,19 @@ describe('task routes additional cases', () => {
 	it('PATCH /api/tasks/:id should return 404 when task does not exist', async () => {
 		updateTaskUseCaseMock.mockResolvedValueOnce(null);
 
-		const response = await createApp().request('/api/tasks/task-missing?projectId=project-1', {
-			method: 'PATCH',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				title: '更新',
-				version: 1
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/task-missing?projectId=project-1',
+			{
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					title: '更新',
+					version: 1
+				})
+			}
+		);
 
 		expect(response.status).toBe(404);
 		await expect(response.json()).resolves.toEqual({ error: 'task not found' });
@@ -110,16 +126,19 @@ describe('task routes additional cases', () => {
 			new TaskModelValidationErrorMock('startDate は endDate 以下にしてください。')
 		);
 
-		const response = await createApp().request('/api/tasks/task-1?projectId=project-1', {
-			method: 'PATCH',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				title: '更新',
-				version: 1
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/task-1?projectId=project-1',
+			{
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					title: '更新',
+					version: 1
+				})
+			}
+		);
 
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
@@ -143,16 +162,19 @@ describe('task routes additional cases', () => {
 			predecessors: []
 		});
 
-		const response = await createApp().request('/api/tasks/task-1?projectId=project-1', {
-			method: 'PATCH',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				title: '更新後',
-				version: 1
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/task-1?projectId=project-1',
+			{
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					title: '更新後',
+					version: 1
+				})
+			}
+		);
 
 		expect(response.status).toBe(200);
 		await expect(response.json()).resolves.toEqual({
@@ -174,20 +196,26 @@ describe('task routes additional cases', () => {
 	it('DELETE /api/tasks/:id should delete a task', async () => {
 		deleteTaskUseCaseMock.mockResolvedValueOnce(true);
 
-		const response = await createApp().request('/api/tasks/task-1?projectId=project-1', {
-			method: 'DELETE'
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/task-1?projectId=project-1',
+			{
+				method: 'DELETE'
+			}
+		);
 
 		expect(response.status).toBe(204);
-		expect(deleteTaskUseCaseMock).toHaveBeenCalledWith('project-1', 'task-1');
+		expect(deleteTaskUseCaseMock).toHaveBeenCalledWith('ws-1', 'project-1', 'task-1');
 	});
 
 	it('DELETE /api/tasks/:id should return 404 when task does not exist', async () => {
 		deleteTaskUseCaseMock.mockResolvedValueOnce(false);
 
-		const response = await createApp().request('/api/tasks/task-missing?projectId=project-1', {
-			method: 'DELETE'
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/task-missing?projectId=project-1',
+			{
+				method: 'DELETE'
+			}
+		);
 
 		expect(response.status).toBe(404);
 		await expect(response.json()).resolves.toEqual({ error: 'task not found' });
@@ -211,18 +239,21 @@ describe('task routes additional cases', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/tasks/reorder?projectId=project-1', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				ids: ['task-2']
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/reorder?projectId=project-1',
+			{
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					ids: ['task-2']
+				})
+			}
+		);
 
 		expect(response.status).toBe(200);
-		expect(reorderTasksUseCaseMock).toHaveBeenCalledWith('project-1', ['task-2']);
+		expect(reorderTasksUseCaseMock).toHaveBeenCalledWith('ws-1', 'project-1', ['task-2']);
 		await expect(response.json()).resolves.toEqual([
 			{
 				id: 'task-2',
@@ -246,15 +277,18 @@ describe('task routes additional cases', () => {
 			new TaskModelValidationErrorMock('ids の件数が task 件数と一致しません。')
 		);
 
-		const response = await createApp().request('/api/tasks/reorder?projectId=project-1', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				ids: ['task-1']
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/reorder?projectId=project-1',
+			{
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					ids: ['task-1']
+				})
+			}
+		);
 
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
@@ -268,7 +302,7 @@ describe('task routes additional cases', () => {
 		);
 
 		const validationErrorResponse = await createApp().request(
-			'/api/tasks/import?projectId=project-1',
+			'/api/workspaces/ws-1/tasks/import?projectId=project-1',
 			{
 				method: 'POST',
 				headers: {
@@ -298,7 +332,7 @@ describe('task routes additional cases', () => {
 		);
 
 		const notFoundResponse = await createApp().request(
-			'/api/tasks/import?projectId=project-missing',
+			'/api/workspaces/ws-1/tasks/import?projectId=project-missing',
 			{
 				method: 'POST',
 				headers: {

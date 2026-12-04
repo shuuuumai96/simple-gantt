@@ -17,8 +17,14 @@ export type ProjectSummaryRecord = ProjectRecord & {
 	taskCount: number;
 };
 
-export async function nextProjectSortOrder(db: DbClient = prisma): Promise<number> {
+export async function nextProjectSortOrder(
+	workspaceId: string,
+	db: DbClient = prisma
+): Promise<number> {
 	const result = await db.project.aggregate({
+		where: {
+			workspaceId
+		},
 		_max: {
 			sortOrder: true
 		}
@@ -26,16 +32,32 @@ export async function nextProjectSortOrder(db: DbClient = prisma): Promise<numbe
 	return (result._max.sortOrder ?? -1) + 1;
 }
 
-export async function listProjects(db: DbClient = prisma): Promise<ProjectRecord[]> {
+export async function listProjects(
+	workspaceId: string,
+	db: DbClient = prisma
+): Promise<ProjectRecord[]> {
 	return db.project.findMany({
-		orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }]
+		where: {
+			workspaceId
+		},
+		orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+		select: {
+			id: true,
+			name: true,
+			sortOrder: true,
+			updatedAt: true
+		}
 	});
 }
 
 export async function listProjectsWithTaskCount(
+	workspaceId: string,
 	db: DbClient = prisma
 ): Promise<ProjectSummaryRecord[]> {
 	const projects = await db.project.findMany({
+		where: {
+			workspaceId
+		},
 		orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 		select: {
 			id: true,
@@ -60,12 +82,13 @@ export async function listProjectsWithTaskCount(
 }
 
 export async function createProjectRecord(
-	params: { id: string; name: string; sortOrder: number },
+	params: { id: string; workspaceId: string; name: string; sortOrder: number },
 	db: DbClient = prisma
 ): Promise<ProjectRecord> {
 	const created = await db.project.create({
 		data: {
 			id: params.id,
+			workspaceId: params.workspaceId,
 			name: params.name,
 			sortOrder: params.sortOrder
 		}
@@ -80,12 +103,14 @@ export async function createProjectRecord(
 }
 
 export async function findProjectById(
+	workspaceId: string,
 	projectId: string,
 	db: DbClient = prisma
 ): Promise<ProjectRecord | null> {
-	return db.project.findUnique({
+	return db.project.findFirst({
 		where: {
-			id: projectId
+			id: projectId,
+			workspaceId
 		},
 		select: {
 			id: true,
@@ -98,6 +123,7 @@ export async function findProjectById(
 
 export async function updateProjectWhereUpdatedAt(
 	params: {
+		workspaceId: string;
 		projectId: string;
 		expectedUpdatedAt: Date;
 		name: string;
@@ -107,6 +133,7 @@ export async function updateProjectWhereUpdatedAt(
 	const updateResult = await db.project.updateMany({
 		where: {
 			id: params.projectId,
+			workspaceId: params.workspaceId,
 			updatedAt: params.expectedUpdatedAt
 		},
 		data: {
@@ -139,12 +166,14 @@ export async function updateProjectById(
 }
 
 export async function findProjectUpdatedAtById(
+	workspaceId: string,
 	projectId: string,
 	db: DbClient = prisma
 ): Promise<Date | null> {
-	const latest = await db.project.findUnique({
+	const latest = await db.project.findFirst({
 		where: {
-			id: projectId
+			id: projectId,
+			workspaceId
 		},
 		select: {
 			updatedAt: true
@@ -154,12 +183,14 @@ export async function findProjectUpdatedAtById(
 }
 
 export async function findProjectTaskCountById(
+	workspaceId: string,
 	projectId: string,
 	db: DbClient = prisma
 ): Promise<number | null> {
-	const existing = await db.project.findUnique({
+	const existing = await db.project.findFirst({
 		where: {
-			id: projectId
+			id: projectId,
+			workspaceId
 		},
 		select: {
 			id: true,
@@ -177,20 +208,28 @@ export async function findProjectTaskCountById(
 }
 
 export async function deleteProjectById(
+	workspaceId: string,
 	projectId: string,
 	db: DbClient = prisma
 ): Promise<boolean> {
 	const result = await db.project.deleteMany({
 		where: {
-			id: projectId
+			id: projectId,
+			workspaceId
 		}
 	});
 	return result.count > 0;
 }
 
-export async function listProjectIds(db: DbClient = prisma): Promise<string[]> {
+export async function listProjectIds(
+	workspaceId: string,
+	db: DbClient = prisma
+): Promise<string[]> {
 	return (
 		await db.project.findMany({
+			where: {
+				workspaceId
+			},
 			select: {
 				id: true
 			}

@@ -135,7 +135,7 @@ vi.mock('$lib/features/gantt/pageHandlers', () => ({
 	})
 }));
 
-import Page from './+page.svelte';
+import GanttWorkspaceView from '$lib/components/gantt/GanttWorkspaceView.svelte';
 
 function projectFixture() {
 	return {
@@ -175,7 +175,21 @@ function taskFixture(overrides: Partial<Task> = {}): Task {
 
 async function renderPageWithHarness(): Promise<void> {
 	harness.reset();
-	render(Page);
+	render(GanttWorkspaceView, {
+		workspace: {
+			id: 'ws-harness',
+			name: 'Simple Gantt',
+			hasPassword: false,
+			updatedAt: '2026-03-01T00:00:00.000Z'
+		},
+		visitedWorkspaces: [],
+		onSelectWorkspace: vi.fn(),
+		onRemoveVisitedWorkspace: vi.fn(),
+		onWorkspaceUpdated: vi.fn(),
+		onWorkspaceCreated: vi.fn(),
+		onWorkspaceDeleted: vi.fn(),
+		onWorkspaceLocked: vi.fn()
+	});
 	await expect.element(page.getByText('Simple Gantt')).toBeInTheDocument();
 	if (!harness.lifecycleParams || !harness.effectsParams || !harness.handlerState) {
 		throw new Error('expected page harness to capture params');

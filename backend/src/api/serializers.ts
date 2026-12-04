@@ -1,6 +1,34 @@
 import type { ProjectRecord } from '../features/projects/repository';
 import type { TaskWithAssignees } from '../features/tasks/repository';
-import type { ApiProject, ApiProjectSummary, ApiTask, ApiUser, ApiUserSummary } from './types';
+import type { WorkspaceRecord } from '../features/workspaces/repository';
+import type {
+	ApiProject,
+	ApiProjectSummary,
+	ApiTask,
+	ApiUser,
+	ApiUserSummary,
+	ApiWorkspace,
+	ApiWorkspaceMeta
+} from './types';
+
+export function toApiWorkspace(workspace: WorkspaceRecord): ApiWorkspace {
+	return {
+		id: workspace.id,
+		name: workspace.name,
+		hasPassword: workspace.passwordHash !== null,
+		updatedAt: workspace.updatedAt.toISOString()
+	};
+}
+
+export function toApiWorkspaceMeta(
+	workspace: WorkspaceRecord,
+	unlocked: boolean
+): ApiWorkspaceMeta {
+	return {
+		...toApiWorkspace(workspace),
+		unlocked
+	};
+}
 
 export function toApiUser(user: {
 	id: string;

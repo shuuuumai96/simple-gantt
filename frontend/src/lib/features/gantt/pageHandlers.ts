@@ -84,6 +84,7 @@ export type GanttPageHandlerState = {
 	setIsImporting: (isImporting: boolean) => void;
 	setIsModalOpen: (isModalOpen: boolean) => void;
 	setIsSubmitting: (isSubmitting: boolean) => void;
+	setIsSwitchingProject?: (isSwitching: boolean) => void;
 	setIsUndoing: (isUndoing: boolean) => void;
 	setModalMode: (mode: ModalMode) => void;
 	setPendingImportState: (state: PendingImportState) => void;
@@ -185,26 +186,32 @@ export function createGanttPageHandlers(params: {
 			}
 
 			clearUndoAction();
+			state.closeModal();
 			state.setActionError('');
 			state.setActionSuccess('');
-			const result = await runChangeProjectWorkflow({
-				store: deps.store,
-				currentProjectId,
-				nextProjectId: projectId
-			});
-			handleResultByKind(result, {
-				error: (next) => {
-					state.setActionError(next.message);
-					state.setSelectedProjectId(next.projectId);
-				},
-				noop: () => {},
-				ok: (next) => {
-					state.clearPendingImport();
-					state.setSelectedProjectId(next.projectId);
-					state.setSelectedTaskId(null);
-					state.setTaskDatePreviews({});
-				}
-			});
+			state.setSelectedProjectId(projectId);
+			state.setIsSwitchingProject?.(true);
+			try {
+				const result = await runChangeProjectWorkflow({
+					store: deps.store,
+					currentProjectId,
+					nextProjectId: projectId
+				});
+				handleResultByKind(result, {
+					error: (next) => {
+						state.setActionError(next.message);
+						state.setSelectedProjectId(next.projectId);
+					},
+					noop: () => {},
+					ok: (next) => {
+						state.clearPendingImport();
+						state.setSelectedProjectId(next.projectId);
+						state.setTaskDatePreviews({});
+					}
+				});
+			} finally {
+				state.setIsSwitchingProject?.(false);
+			}
 		},
 
 		async exportTasks(format: 'csv' | 'xlsx'): Promise<void> {
@@ -235,6 +242,7 @@ export function createGanttPageHandlers(params: {
 
 		async importTasks(file: File): Promise<void> {
 			clearUndoAction();
+			state.closeModal();
 			state.setActionError('');
 			state.setActionSuccess('');
 			state.setIsImporting(true);
@@ -336,6 +344,7 @@ export function createGanttPageHandlers(params: {
 
 		async createMissingUsersAndContinue(): Promise<void> {
 			clearUndoAction();
+			state.closeModal();
 			state.setActionError('');
 			state.setActionSuccess('');
 			state.setIsImporting(true);

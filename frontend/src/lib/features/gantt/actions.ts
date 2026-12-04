@@ -7,6 +7,7 @@ import type {
 	UpdateTaskInput,
 	User
 } from '$lib/data/tasks/repo';
+import { WorkspaceUnauthorizedError } from '$lib/data/workspaces/errors';
 
 export type ModalMode = 'create' | 'edit';
 
@@ -76,6 +77,9 @@ export async function loadInitialProjectAction(params: {
 			projectId: initialProjectId
 		};
 	} catch (error) {
+		if (error instanceof WorkspaceUnauthorizedError) {
+			throw error;
+		}
 		return {
 			kind: 'error',
 			message: toErrorMessage(error, '初期データの読み込みに失敗しました。')

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+	findWorkspaceAuthByIdMock,
 	listUsersUseCaseMock,
 	listUserSummariesUseCaseMock,
 	createUserUseCaseMock,
@@ -12,6 +13,7 @@ const {
 	class UserOptimisticLockErrorMock extends Error {}
 
 	return {
+		findWorkspaceAuthByIdMock: vi.fn(),
 		listUsersUseCaseMock: vi.fn(),
 		listUserSummariesUseCaseMock: vi.fn(),
 		createUserUseCaseMock: vi.fn(),
@@ -20,6 +22,10 @@ const {
 		UserOptimisticLockErrorMock
 	};
 });
+
+vi.mock('../workspaces/repository', () => ({
+	findWorkspaceAuthById: findWorkspaceAuthByIdMock
+}));
 
 vi.mock('./usecases', () => ({
 	listUsersUseCase: listUsersUseCaseMock,
@@ -35,9 +41,14 @@ import { createApp } from '../../app';
 describe('user routes', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		findWorkspaceAuthByIdMock.mockResolvedValue({
+			id: 'ws-1',
+			passwordHash: null,
+			authVersion: 1
+		});
 	});
 
-	it('GET /api/users should return users', async () => {
+	it('GET /api/workspaces/:workspaceId/users should return users', async () => {
 		listUsersUseCaseMock.mockResolvedValueOnce([
 			{
 				id: 'user-1',
@@ -47,10 +58,11 @@ describe('user routes', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/users');
+		const response = await createApp().request('/api/workspaces/ws-1/users');
 		const body = await response.json();
 
 		expect(response.status).toBe(200);
+		expect(listUsersUseCaseMock).toHaveBeenCalledWith('ws-1');
 		expect(body).toEqual([
 			{
 				id: 'user-1',
@@ -61,7 +73,7 @@ describe('user routes', () => {
 		]);
 	});
 
-	it('GET /api/users/summary should return users with taskCount', async () => {
+	it('GET /api/workspaces/:workspaceId/users/summary should return users with taskCount', async () => {
 		listUserSummariesUseCaseMock.mockResolvedValueOnce([
 			{
 				id: 'user-1',
@@ -72,10 +84,11 @@ describe('user routes', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/users/summary');
+		const response = await createApp().request('/api/workspaces/ws-1/users/summary');
 		const body = await response.json();
 
 		expect(response.status).toBe(200);
+		expect(listUserSummariesUseCaseMock).toHaveBeenCalledWith('ws-1');
 		expect(body).toEqual([
 			{
 				id: 'user-1',
@@ -87,7 +100,7 @@ describe('user routes', () => {
 		]);
 	});
 
-	it('POST /api/users should create user', async () => {
+	it('POST /api/workspaces/:workspaceId/users should create user', async () => {
 		createUserUseCaseMock.mockResolvedValueOnce({
 			id: 'user-2',
 			name: '田中',
@@ -95,7 +108,7 @@ describe('user routes', () => {
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
-		const response = await createApp().request('/api/users', {
+		const response = await createApp().request('/api/workspaces/ws-1/users', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -105,7 +118,7 @@ describe('user routes', () => {
 		const body = await response.json();
 
 		expect(response.status).toBe(201);
-		expect(createUserUseCaseMock).toHaveBeenCalledWith({ name: '田中' });
+		expect(createUserUseCaseMock).toHaveBeenCalledWith('ws-1', { name: '田中' });
 		expect(body).toEqual({
 			id: 'user-2',
 			name: '田中',
@@ -114,8 +127,8 @@ describe('user routes', () => {
 		});
 	});
 
-	it('POST /api/users should return 400 for invalid payload', async () => {
-		const response = await createApp().request('/api/users', {
+	it('POST /api/workspaces/:workspaceId/users should return 400 for invalid payload', async () => {
+		const response = await createApp().request('/api/workspaces/ws-1/users', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -126,10 +139,10 @@ describe('user routes', () => {
 		expect(response.status).toBe(400);
 	});
 
-	it('PATCH /api/users/:id should return 404 when user does not exist', async () => {
+	it('PATCH /api/workspaces/:workspaceId/users/:id should return 404 when user does not exist', async () => {
 		updateUserUseCaseMock.mockResolvedValueOnce(null);
 
-		const response = await createApp().request('/api/users/user-missing', {
+		const response = await createApp().request('/api/workspaces/ws-1/users/user-missing', {
 			method: 'PATCH',
 			headers: {
 				'Content-Type': 'application/json'
@@ -145,14 +158,14 @@ describe('user routes', () => {
 		expect(body).toEqual({ error: 'user not found' });
 	});
 
-	it('PATCH /api/users/:id should return 409 on optimistic lock conflict', async () => {
+	it('PATCH /api/workspaces/:workspaceId/users/:id should return 409 on optimistic lock conflict', async () => {
 		updateUserUseCaseMock.mockRejectedValueOnce(
 			new UserOptimisticLockErrorMock(
 				'user は他ユーザーによって更新されました。再読み込みして再度お試しください。'
 			)
 		);
 
-		const response = await createApp().request('/api/users/user-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/users/user-1', {
 			method: 'PATCH',
 			headers: {
 				'Content-Type': 'application/json'

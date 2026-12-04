@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
+	findWorkspaceAuthByIdMock,
 	listProjectsUseCaseMock,
 	listProjectSummariesUseCaseMock,
 	createProjectUseCaseMock,
@@ -14,6 +15,7 @@ const {
 	class ProjectOptimisticLockErrorMock extends Error {}
 
 	return {
+		findWorkspaceAuthByIdMock: vi.fn(),
 		listProjectsUseCaseMock: vi.fn(),
 		listProjectSummariesUseCaseMock: vi.fn(),
 		createProjectUseCaseMock: vi.fn(),
@@ -24,6 +26,10 @@ const {
 		ProjectOptimisticLockErrorMock
 	};
 });
+
+vi.mock('../workspaces/repository', () => ({
+	findWorkspaceAuthById: findWorkspaceAuthByIdMock
+}));
 
 vi.mock('./usecases', () => ({
 	listProjectsUseCase: listProjectsUseCaseMock,
@@ -41,9 +47,14 @@ import { createApp } from '../../app';
 describe('project routes', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		findWorkspaceAuthByIdMock.mockResolvedValue({
+			id: 'ws-1',
+			passwordHash: null,
+			authVersion: 1
+		});
 	});
 
-	it('GET /api/projects should return projects', async () => {
+	it('GET /api/workspaces/:workspaceId/projects should return projects', async () => {
 		listProjectsUseCaseMock.mockResolvedValueOnce([
 			{
 				id: 'project-1',
@@ -53,10 +64,11 @@ describe('project routes', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/projects');
+		const response = await createApp().request('/api/workspaces/ws-1/projects');
 		const body = await response.json();
 
 		expect(response.status).toBe(200);
+		expect(listProjectsUseCaseMock).toHaveBeenCalledWith('ws-1');
 		expect(body).toEqual([
 			{
 				id: 'project-1',
@@ -67,7 +79,7 @@ describe('project routes', () => {
 		]);
 	});
 
-	it('GET /api/projects/summary should return projects with taskCount', async () => {
+	it('GET /api/workspaces/:workspaceId/projects/summary should return projects with taskCount', async () => {
 		listProjectSummariesUseCaseMock.mockResolvedValueOnce([
 			{
 				id: 'project-1',
@@ -78,10 +90,11 @@ describe('project routes', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/projects/summary');
+		const response = await createApp().request('/api/workspaces/ws-1/projects/summary');
 		const body = await response.json();
 
 		expect(response.status).toBe(200);
+		expect(listProjectSummariesUseCaseMock).toHaveBeenCalledWith('ws-1');
 		expect(body).toEqual([
 			{
 				id: 'project-1',
@@ -93,7 +106,7 @@ describe('project routes', () => {
 		]);
 	});
 
-	it('POST /api/projects should create project', async () => {
+	it('POST /api/workspaces/:workspaceId/projects should create project', async () => {
 		createProjectUseCaseMock.mockResolvedValueOnce({
 			id: 'project-2',
 			name: '運用改善',
@@ -101,7 +114,7 @@ describe('project routes', () => {
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
-		const response = await createApp().request('/api/projects', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -111,7 +124,7 @@ describe('project routes', () => {
 		const body = await response.json();
 
 		expect(response.status).toBe(201);
-		expect(createProjectUseCaseMock).toHaveBeenCalledWith({ name: '運用改善' });
+		expect(createProjectUseCaseMock).toHaveBeenCalledWith('ws-1', { name: '運用改善' });
 		expect(body).toEqual({
 			id: 'project-2',
 			name: '運用改善',

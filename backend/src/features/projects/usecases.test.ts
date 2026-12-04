@@ -78,8 +78,8 @@ describe('projects usecases', () => {
 		];
 		listProjectsMock.mockResolvedValueOnce(rows);
 
-		await expect(listProjectsUseCase()).resolves.toEqual(rows);
-		expect(listProjectsMock).toHaveBeenCalledTimes(1);
+		await expect(listProjectsUseCase('ws-1')).resolves.toEqual(rows);
+		expect(listProjectsMock).toHaveBeenCalledWith('ws-1');
 	});
 
 	it('listProjectSummariesUseCase should return project summaries', async () => {
@@ -94,8 +94,8 @@ describe('projects usecases', () => {
 		];
 		listProjectsWithTaskCountMock.mockResolvedValueOnce(rows);
 
-		await expect(listProjectSummariesUseCase()).resolves.toEqual(rows);
-		expect(listProjectsWithTaskCountMock).toHaveBeenCalledTimes(1);
+		await expect(listProjectSummariesUseCase('ws-1')).resolves.toEqual(rows);
+		expect(listProjectsWithTaskCountMock).toHaveBeenCalledWith('ws-1');
 	});
 
 	it('createProjectUseCase should create project with generated id and next sortOrder', async () => {
@@ -110,10 +110,11 @@ describe('projects usecases', () => {
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 
-		const actual = await createProjectUseCase({ name: '運用改善' });
+		const actual = await createProjectUseCase('ws-1', { name: '運用改善' });
 
 		expect(createProjectRecordMock).toHaveBeenCalledWith({
 			id: 'project-uuid-1',
+			workspaceId: 'ws-1',
 			name: '運用改善',
 			sortOrder: 3
 		});
@@ -130,7 +131,7 @@ describe('projects usecases', () => {
 		findProjectByIdMock.mockResolvedValueOnce(null);
 
 		await expect(
-			updateProjectUseCase('project-missing', {
+			updateProjectUseCase('ws-1', 'project-missing', {
 				name: '更新',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -148,7 +149,7 @@ describe('projects usecases', () => {
 		findProjectByIdMock.mockResolvedValueOnce(existing);
 
 		await expect(
-			updateProjectUseCase('project-1', {
+			updateProjectUseCase('ws-1', 'project-1', {
 				name: '運用改善',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -166,7 +167,7 @@ describe('projects usecases', () => {
 		});
 
 		await expect(
-			updateProjectUseCase('project-1', {
+			updateProjectUseCase('ws-1', 'project-1', {
 				name: '更新',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -184,7 +185,7 @@ describe('projects usecases', () => {
 		findProjectUpdatedAtByIdMock.mockResolvedValueOnce(new Date('2026-02-20T00:00:00.000Z'));
 
 		await expect(
-			updateProjectUseCase('project-1', {
+			updateProjectUseCase('ws-1', 'project-1', {
 				name: '更新',
 				updatedAt: '2026-02-19T00:00:00.000Z'
 			})
@@ -208,7 +209,7 @@ describe('projects usecases', () => {
 			updatedAt: new Date('2026-02-20T00:00:00.000Z')
 		});
 
-		const actual = await updateProjectUseCase('project-1', {
+		const actual = await updateProjectUseCase('ws-1', 'project-1', {
 			name: '更新',
 			updatedAt: '2026-02-19T00:00:00.000Z'
 		});
@@ -225,15 +226,15 @@ describe('projects usecases', () => {
 	it('deleteProjectUseCase should return false when project does not exist', async () => {
 		deleteProjectByIdMock.mockResolvedValueOnce(false);
 
-		await expect(deleteProjectUseCase('project-missing')).resolves.toBe(false);
-		expect(deleteProjectByIdMock).toHaveBeenCalledWith('project-missing');
+		await expect(deleteProjectUseCase('ws-1', 'project-missing')).resolves.toBe(false);
+		expect(deleteProjectByIdMock).toHaveBeenCalledWith('ws-1', 'project-missing');
 	});
 
 	it('deleteProjectUseCase should delete project when tasks exist', async () => {
 		deleteProjectByIdMock.mockResolvedValueOnce(true);
 
-		await expect(deleteProjectUseCase('project-1')).resolves.toBe(true);
-		expect(deleteProjectByIdMock).toHaveBeenCalledWith('project-1');
+		await expect(deleteProjectUseCase('ws-1', 'project-1')).resolves.toBe(true);
+		expect(deleteProjectByIdMock).toHaveBeenCalledWith('ws-1', 'project-1');
 	});
 
 	it('reorderProjectsUseCase should reject when ids count does not match', async () => {
@@ -242,7 +243,7 @@ describe('projects usecases', () => {
 			{ id: 'project-2', name: 'B', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
 		]);
 
-		await expect(reorderProjectsUseCase(['project-1'])).rejects.toBeInstanceOf(
+		await expect(reorderProjectsUseCase('ws-1', ['project-1'])).rejects.toBeInstanceOf(
 			ProjectModelValidationError
 		);
 		expect(updateProjectSortOrderMock).not.toHaveBeenCalled();
@@ -254,7 +255,7 @@ describe('projects usecases', () => {
 			{ id: 'project-2', name: 'B', sortOrder: 1, updatedAt: new Date('2026-02-20T00:00:00.000Z') }
 		]);
 
-		await expect(reorderProjectsUseCase(['project-1', 'project-3'])).rejects.toBeInstanceOf(
+		await expect(reorderProjectsUseCase('ws-1', ['project-1', 'project-3'])).rejects.toBeInstanceOf(
 			ProjectModelValidationError
 		);
 		expect(updateProjectSortOrderMock).not.toHaveBeenCalled();
@@ -303,7 +304,7 @@ describe('projects usecases', () => {
 				}
 			]);
 
-		const actual = await reorderProjectsUseCase(['project-2', 'project-1', 'project-3']);
+		const actual = await reorderProjectsUseCase('ws-1', ['project-2', 'project-1', 'project-3']);
 
 		expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
 		expect(updateProjectSortOrderMock).toHaveBeenCalledTimes(2);

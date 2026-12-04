@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { prismaMock } = vi.hoisted(() => ({
 	prismaMock: {
 		project: {
-			findUnique: vi.fn()
+			findFirst: vi.fn()
 		},
 		user: {
 			count: vi.fn()
@@ -64,13 +64,14 @@ describe('tasks repository', () => {
 	});
 
 	it('findProjectById should return selected record', async () => {
-		prismaMock.project.findUnique.mockResolvedValueOnce({ id: 'project-1' });
+		prismaMock.project.findFirst.mockResolvedValueOnce({ id: 'project-1' });
 
-		const actual = await findProjectById('project-1');
+		const actual = await findProjectById('ws-1', 'project-1');
 
-		expect(prismaMock.project.findUnique).toHaveBeenCalledWith({
+		expect(prismaMock.project.findFirst).toHaveBeenCalledWith({
 			where: {
-				id: 'project-1'
+				id: 'project-1',
+				workspaceId: 'ws-1'
 			},
 			select: {
 				id: true
@@ -248,9 +249,10 @@ describe('tasks repository', () => {
 	it('countActiveUsersByIds should count only non-archived users', async () => {
 		prismaMock.user.count.mockResolvedValueOnce(1);
 
-		await expect(countActiveUsersByIds(['user-1'])).resolves.toBe(1);
+		await expect(countActiveUsersByIds('ws-1', ['user-1'])).resolves.toBe(1);
 		expect(prismaMock.user.count).toHaveBeenCalledWith({
 			where: {
+				workspaceId: 'ws-1',
 				id: {
 					in: ['user-1']
 				},
@@ -258,7 +260,7 @@ describe('tasks repository', () => {
 			}
 		});
 
-		await expect(countActiveUsersByIds([])).resolves.toBe(0);
+		await expect(countActiveUsersByIds('ws-1', [])).resolves.toBe(0);
 	});
 
 	it('nextTaskSortOrder should return max sortOrder plus one', async () => {

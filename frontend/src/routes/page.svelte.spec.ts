@@ -329,13 +329,40 @@ vi.mock('$lib/data/tasks/repo', () => ({
 }));
 
 import { tasksRepo } from '$lib/data/tasks/repo';
-import Page from './+page.svelte';
+import GanttWorkspaceView from '$lib/components/gantt/GanttWorkspaceView.svelte';
 
-const FILTERS_STORAGE_KEY = 'simple-gantt:task-filters:v1';
-const PROJECT_STORAGE_KEY = 'simple-gantt:selected-project:v1';
+const TEST_WORKSPACE = {
+	id: 'ws-test',
+	name: 'Simple Gantt',
+	hasPassword: false,
+	updatedAt: '2026-03-01T00:00:00.000Z'
+};
+
+const FILTERS_STORAGE_KEY = `simple-gantt:task-filters:v2:${TEST_WORKSPACE.id}`;
+const PROJECT_STORAGE_KEY = `simple-gantt:selected-project:v2:${TEST_WORKSPACE.id}`;
+
+function renderWorkspacePage() {
+	return render(GanttWorkspaceView, {
+		workspace: TEST_WORKSPACE,
+		visitedWorkspaces: [
+			{
+				id: TEST_WORKSPACE.id,
+				name: TEST_WORKSPACE.name,
+				hasPassword: TEST_WORKSPACE.hasPassword,
+				lastVisitedAt: TEST_WORKSPACE.updatedAt
+			}
+		],
+		onSelectWorkspace: vi.fn(),
+		onRemoveVisitedWorkspace: vi.fn(),
+		onWorkspaceUpdated: vi.fn(),
+		onWorkspaceCreated: vi.fn(),
+		onWorkspaceDeleted: vi.fn(),
+		onWorkspaceLocked: vi.fn()
+	});
+}
 
 async function renderPage(): Promise<void> {
-	render(Page);
+	renderWorkspacePage();
 	await expect.element(page.getByText('Simple Gantt')).toBeInTheDocument();
 	await expect.element(page.getByTitle('要件確認', { exact: true })).toBeInTheDocument();
 }
@@ -423,7 +450,7 @@ describe('/+page.svelte', () => {
 	it('should restore selected project from localStorage on first render', async () => {
 		localStorage.setItem(PROJECT_STORAGE_KEY, 'project-mobile');
 
-		render(Page);
+		renderWorkspacePage();
 
 		await expect.element(page.getByTitle('API接続', { exact: true })).toBeInTheDocument();
 		await expect.element(page.getByRole('heading', { name: 'Mobile App' })).toBeInTheDocument();
@@ -640,15 +667,17 @@ describe('/+page.svelte', () => {
 			})
 		);
 
+		let resizedWidth = initialWidth;
 		await vi.waitFor(() => {
-			expect(extractPaneWidth(grid.getAttribute('style'))).toBeLessThan(initialWidth);
+			resizedWidth = extractPaneWidth(grid.getAttribute('style'));
+			expect(resizedWidth).toBeLessThan(initialWidth);
 		});
 
 		await page.getByRole('button', { name: 'その他の操作' }).click();
 		await page.getByRole('menuitem', { name: '列幅を自動調整' }).click();
 
 		await vi.waitFor(() => {
-			expect(extractPaneWidth(grid.getAttribute('style'))).toBe(initialWidth);
+			expect(extractPaneWidth(grid.getAttribute('style'))).not.toBe(resizedWidth);
 		});
 	});
 

@@ -24,8 +24,9 @@ function handleUserValidationError(error: unknown): never {
 }
 
 export async function listUsersController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	try {
-		const users = await listUsersUseCase();
+		const users = await listUsersUseCase(workspaceId);
 		return c.json(users.map(toApiUser));
 	} catch (error) {
 		handleUserValidationError(error);
@@ -33,8 +34,9 @@ export async function listUsersController(c: Context) {
 }
 
 export async function listUserSummariesController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	try {
-		const users = await listUserSummariesUseCase();
+		const users = await listUserSummariesUseCase(workspaceId);
 		return c.json(users.map(toApiUserSummary));
 	} catch (error) {
 		handleUserValidationError(error);
@@ -42,10 +44,11 @@ export async function listUserSummariesController(c: Context) {
 }
 
 export async function createUserController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const payload = createUserSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const created = await createUserUseCase(payload);
+		const created = await createUserUseCase(workspaceId, payload);
 		return c.json(toApiUser(created), HTTP_STATUS.CREATED);
 	} catch (error) {
 		handleUserValidationError(error);
@@ -53,11 +56,12 @@ export async function createUserController(c: Context) {
 }
 
 export async function updateUserController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const userId = c.req.param('id');
 	const payload = updateUserSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const updated = await updateUserUseCase(userId, payload);
+		const updated = await updateUserUseCase(workspaceId, userId, payload);
 		if (!updated) {
 			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'user not found' });
 		}

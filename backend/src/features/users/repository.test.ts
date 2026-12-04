@@ -5,7 +5,7 @@ const { prismaMock } = vi.hoisted(() => ({
 		user: {
 			findMany: vi.fn(),
 			create: vi.fn(),
-			findUnique: vi.fn(),
+			findFirst: vi.fn(),
 			updateMany: vi.fn(),
 			update: vi.fn()
 		}
@@ -48,9 +48,12 @@ describe('users repository', () => {
 		];
 		prismaMock.user.findMany.mockResolvedValueOnce(rows);
 
-		const actual = await listUsers();
+		const actual = await listUsers('ws-1');
 
 		expect(prismaMock.user.findMany).toHaveBeenCalledWith({
+			where: {
+				workspaceId: 'ws-1'
+			},
 			orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 			select: {
 				id: true,
@@ -75,9 +78,12 @@ describe('users repository', () => {
 			}
 		]);
 
-		const actual = await listUsersWithTaskCount();
+		const actual = await listUsersWithTaskCount('ws-1');
 
 		expect(prismaMock.user.findMany).toHaveBeenCalledWith({
+			where: {
+				workspaceId: 'ws-1'
+			},
 			orderBy: [{ isArchived: 'asc' }, { name: 'asc' }, { id: 'asc' }],
 			select: {
 				id: true,
@@ -104,7 +110,9 @@ describe('users repository', () => {
 
 	it('createUserRecord should persist id, name, and active archive flag', async () => {
 		prismaMock.user.create.mockImplementationOnce(
-			async (args: { data: { id: string; name: string; isArchived: boolean } }) => ({
+			async (args: {
+				data: { id: string; workspaceId: string; name: string; isArchived: boolean };
+			}) => ({
 				id: args.data.id,
 				name: args.data.name,
 				isArchived: args.data.isArchived,
@@ -112,11 +120,12 @@ describe('users repository', () => {
 			})
 		);
 
-		const actual = await createUserRecord({ id: 'user-10', name: '田中' });
+		const actual = await createUserRecord({ id: 'user-10', workspaceId: 'ws-1', name: '田中' });
 
 		expect(prismaMock.user.create).toHaveBeenCalledWith({
 			data: {
 				id: 'user-10',
+				workspaceId: 'ws-1',
 				name: '田中',
 				isArchived: false
 			},
@@ -136,18 +145,19 @@ describe('users repository', () => {
 	});
 
 	it('findUserById should return selected record', async () => {
-		prismaMock.user.findUnique.mockResolvedValueOnce({
+		prismaMock.user.findFirst.mockResolvedValueOnce({
 			id: 'user-1',
 			name: '伊藤',
 			isArchived: false,
 			updatedAt: new Date('2026-02-19T00:00:00.000Z')
 		});
 
-		const actual = await findUserById('user-1');
+		const actual = await findUserById('ws-1', 'user-1');
 
-		expect(prismaMock.user.findUnique).toHaveBeenCalledWith({
+		expect(prismaMock.user.findFirst).toHaveBeenCalledWith({
 			where: {
-				id: 'user-1'
+				id: 'user-1',
+				workspaceId: 'ws-1'
 			},
 			select: {
 				id: true,
@@ -168,6 +178,7 @@ describe('users repository', () => {
 		prismaMock.user.updateMany.mockResolvedValueOnce({ count: 1 });
 
 		const actual = await updateUserWhereUpdatedAt({
+			workspaceId: 'ws-1',
 			userId: 'user-1',
 			expectedUpdatedAt: new Date('2026-02-19T00:00:00.000Z'),
 			name: '更新',
@@ -177,6 +188,7 @@ describe('users repository', () => {
 		expect(prismaMock.user.updateMany).toHaveBeenCalledWith({
 			where: {
 				id: 'user-1',
+				workspaceId: 'ws-1',
 				updatedAt: new Date('2026-02-19T00:00:00.000Z')
 			},
 			data: {
@@ -221,13 +233,13 @@ describe('users repository', () => {
 	});
 
 	it('findUserUpdatedAtById should return updatedAt or null', async () => {
-		prismaMock.user.findUnique
+		prismaMock.user.findFirst
 			.mockResolvedValueOnce({ updatedAt: new Date('2026-02-20T00:00:00.000Z') })
 			.mockResolvedValueOnce(null);
 
-		await expect(findUserUpdatedAtById('user-1')).resolves.toEqual(
+		await expect(findUserUpdatedAtById('ws-1', 'user-1')).resolves.toEqual(
 			new Date('2026-02-20T00:00:00.000Z')
 		);
-		await expect(findUserUpdatedAtById('user-2')).resolves.toBeNull();
+		await expect(findUserUpdatedAtById('ws-1', 'user-2')).resolves.toBeNull();
 	});
 });

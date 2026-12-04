@@ -7,9 +7,20 @@ datasource db {
   provider = "sqlite"
 }
 
+model Workspace {
+  id           String    @id
+  name         String
+  passwordHash String?
+  authVersion  Int       @default(1)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+  projects     Project[]
+  users        User[]
+}
+
 model Task {
   id           String           @id
-  projectId    String           @default("project-default")
+  projectId    String
   title        String
   note         String           @default("")
   startDate    String
@@ -38,21 +49,29 @@ model TaskDependency {
 }
 
 model Project {
-  id        String   @id
-  name      String
-  sortOrder Int
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
-  tasks     Task[]
+  id          String    @id
+  workspaceId String
+  name        String
+  sortOrder   Int
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+
+  @@index([workspaceId, sortOrder])
 }
 
 model User {
-  id         String         @id
-  name       String
-  isArchived Boolean        @default(false)
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @default(now()) @updatedAt
-  assignees  TaskAssignee[]
+  id          String         @id
+  workspaceId String
+  name        String
+  isArchived  Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @default(now()) @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assignees   TaskAssignee[]
+
+  @@index([workspaceId, isArchived, name])
 }
 
 model TaskAssignee {

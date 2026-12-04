@@ -2,6 +2,21 @@ export { isoDateSchema } from './tasks/common';
 export { addDays, diffDays, fromIsoDate, toIsoDate } from './tasks/date';
 
 export {
+	createWorkspaceSchema,
+	unlockWorkspaceSchema,
+	updateWorkspaceSchema,
+	workspaceMetaSchema,
+	workspaceSchema
+} from './tasks/workspaces';
+export type {
+	CreateWorkspaceInput,
+	UnlockWorkspaceInput,
+	UpdateWorkspaceInput,
+	Workspace,
+	WorkspaceMeta
+} from './tasks/workspaces';
+
+export {
 	createProjectSchema,
 	projectSchema,
 	projectSummarySchema,

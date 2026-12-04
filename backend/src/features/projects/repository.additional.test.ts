@@ -6,8 +6,8 @@ const { prismaMock } = vi.hoisted(() => ({
 			aggregate: vi.fn(),
 			create: vi.fn(),
 			deleteMany: vi.fn(),
+			findFirst: vi.fn(),
 			findMany: vi.fn(),
-			findUnique: vi.fn(),
 			update: vi.fn(),
 			updateMany: vi.fn()
 		}
@@ -39,7 +39,7 @@ describe('projects repository additional coverage', () => {
 	it('nextProjectSortOrder should return zero when no project exists', async () => {
 		prismaMock.project.aggregate.mockResolvedValueOnce({ _max: { sortOrder: null } });
 
-		await expect(nextProjectSortOrder()).resolves.toBe(0);
+		await expect(nextProjectSortOrder('ws-1')).resolves.toBe(0);
 	});
 
 	it('createProjectRecord should persist and map a project', async () => {
@@ -53,6 +53,7 @@ describe('projects repository additional coverage', () => {
 		await expect(
 			createProjectRecord({
 				id: 'project-1',
+				workspaceId: 'ws-1',
 				name: '開発',
 				sortOrder: 2
 			})
@@ -65,18 +66,19 @@ describe('projects repository additional coverage', () => {
 	});
 
 	it('findProjectById should request the selected fields', async () => {
-		prismaMock.project.findUnique.mockResolvedValueOnce({
+		prismaMock.project.findFirst.mockResolvedValueOnce({
 			id: 'project-1',
 			name: '開発',
 			sortOrder: 1,
 			updatedAt: new Date('2026-03-01T00:00:00.000Z')
 		});
 
-		await findProjectById('project-1');
+		await findProjectById('ws-1', 'project-1');
 
-		expect(prismaMock.project.findUnique).toHaveBeenCalledWith({
+		expect(prismaMock.project.findFirst).toHaveBeenCalledWith({
 			where: {
-				id: 'project-1'
+				id: 'project-1',
+				workspaceId: 'ws-1'
 			},
 			select: {
 				id: true,
@@ -92,6 +94,7 @@ describe('projects repository additional coverage', () => {
 
 		await expect(
 			updateProjectWhereUpdatedAt({
+				workspaceId: 'ws-1',
 				projectId: 'project-1',
 				expectedUpdatedAt: new Date('2026-03-01T00:00:00.000Z'),
 				name: '更新'
@@ -116,23 +119,23 @@ describe('projects repository additional coverage', () => {
 	});
 
 	it('findProjectUpdatedAtById should return updatedAt or null', async () => {
-		prismaMock.project.findUnique
+		prismaMock.project.findFirst
 			.mockResolvedValueOnce({ updatedAt: new Date('2026-03-02T00:00:00.000Z') })
 			.mockResolvedValueOnce(null);
 
-		await expect(findProjectUpdatedAtById('project-1')).resolves.toEqual(
+		await expect(findProjectUpdatedAtById('ws-1', 'project-1')).resolves.toEqual(
 			new Date('2026-03-02T00:00:00.000Z')
 		);
-		await expect(findProjectUpdatedAtById('project-missing')).resolves.toBeNull();
+		await expect(findProjectUpdatedAtById('ws-1', 'project-missing')).resolves.toBeNull();
 	});
 
 	it('findProjectTaskCountById should return task counts or null', async () => {
-		prismaMock.project.findUnique
+		prismaMock.project.findFirst
 			.mockResolvedValueOnce({ id: 'project-1', _count: { tasks: 3 } })
 			.mockResolvedValueOnce(null);
 
-		await expect(findProjectTaskCountById('project-1')).resolves.toBe(3);
-		await expect(findProjectTaskCountById('project-missing')).resolves.toBeNull();
+		await expect(findProjectTaskCountById('ws-1', 'project-1')).resolves.toBe(3);
+		await expect(findProjectTaskCountById('ws-1', 'project-missing')).resolves.toBeNull();
 	});
 
 	it('deleteProjectById should convert delete counts to booleans', async () => {
@@ -140,14 +143,14 @@ describe('projects repository additional coverage', () => {
 			count: 0
 		});
 
-		await expect(deleteProjectById('project-1')).resolves.toBe(true);
-		await expect(deleteProjectById('project-missing')).resolves.toBe(false);
+		await expect(deleteProjectById('ws-1', 'project-1')).resolves.toBe(true);
+		await expect(deleteProjectById('ws-1', 'project-missing')).resolves.toBe(false);
 	});
 
 	it('listProjectIds should map project ids', async () => {
 		prismaMock.project.findMany.mockResolvedValueOnce([{ id: 'project-1' }, { id: 'project-2' }]);
 
-		await expect(listProjectIds()).resolves.toEqual(['project-1', 'project-2']);
+		await expect(listProjectIds('ws-1')).resolves.toEqual(['project-1', 'project-2']);
 	});
 
 	it('updateProjectSortOrder should persist the new sort order', async () => {

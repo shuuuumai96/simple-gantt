@@ -65,7 +65,7 @@ describe('projects usecases additional coverage', () => {
 		findProjectByIdMock.mockResolvedValueOnce(existing);
 
 		await expect(
-			updateProjectUseCase('project-1', {
+			updateProjectUseCase('ws-1', 'project-1', {
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})
 		).resolves.toEqual(existing);
@@ -88,7 +88,7 @@ describe('projects usecases additional coverage', () => {
 		});
 
 		await expect(
-			updateProjectUseCase('project-1', {
+			updateProjectUseCase('ws-1', 'project-1', {
 				name: '更新後',
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})
@@ -111,7 +111,7 @@ describe('projects usecases additional coverage', () => {
 		findProjectUpdatedAtByIdMock.mockResolvedValueOnce(null);
 
 		await expect(
-			updateProjectUseCase('project-1', {
+			updateProjectUseCase('ws-1', 'project-1', {
 				name: '更新',
 				updatedAt: '2026-03-01T00:00:00.000Z'
 			})

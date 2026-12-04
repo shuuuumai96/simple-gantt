@@ -24,12 +24,14 @@ export type TaskRecord = {
 };
 
 export async function findProjectById(
+	workspaceId: string,
 	projectId: string,
 	db: DbClient = prisma
 ): Promise<{ id: string } | null> {
-	return db.project.findUnique({
+	return db.project.findFirst({
 		where: {
-			id: projectId
+			id: projectId,
+			workspaceId
 		},
 		select: {
 			id: true
@@ -190,6 +192,7 @@ export async function findTaskByIdOrThrow(
 }
 
 export async function countActiveUsersByIds(
+	workspaceId: string,
 	userIds: string[],
 	db: DbClient = prisma
 ): Promise<number> {
@@ -199,6 +202,7 @@ export async function countActiveUsersByIds(
 
 	return db.user.count({
 		where: {
+			workspaceId,
 			id: {
 				in: userIds
 			},

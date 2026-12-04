@@ -1,13 +1,26 @@
 <script lang="ts">
 	import type { Project } from '$lib/data/tasks/repo';
+	import WorkspaceSwitcher from '$lib/components/workspaces/WorkspaceSwitcher.svelte';
+	import type { VisitedWorkspace } from '$lib/features/workspaces/historyStorage';
 
 	type Props = {
+		currentWorkspace?: {
+			id: string;
+			name: string;
+			hasPassword: boolean;
+		};
+		isSwitchingWorkspace?: boolean;
+		visitedWorkspaces?: readonly VisitedWorkspace[];
 		projects: readonly Project[];
 		selectedProjectId: string;
 		activeMemberCount: number;
 		isCollapsed: boolean;
 		isMobileOpen: boolean;
 		onSelectProject: (projectId: string) => void;
+		onSelectWorkspace?: (workspaceId: string) => void;
+		onRemoveVisitedWorkspace?: (workspaceId: string) => void;
+		onOpenWorkspaceSettings?: () => void;
+		onOpenCreateWorkspace?: () => void;
 		onOpenProjects: () => void;
 		onOpenMembers: () => void;
 		onOpenSettings: () => void;
@@ -16,12 +29,19 @@
 	};
 
 	let {
+		currentWorkspace,
+		isSwitchingWorkspace = false,
+		visitedWorkspaces = [],
 		projects,
 		selectedProjectId,
 		activeMemberCount,
 		isCollapsed,
 		isMobileOpen,
 		onSelectProject,
+		onSelectWorkspace,
+		onRemoveVisitedWorkspace,
+		onOpenWorkspaceSettings,
+		onOpenCreateWorkspace,
 		onOpenProjects,
 		onOpenMembers,
 		onOpenSettings,
@@ -60,20 +80,44 @@
 	} ${isCollapsed ? 'lg:hidden' : ''}`}
 	aria-label="ワークスペースナビゲーション"
 >
-	<div class="flex h-14 shrink-0 items-center justify-between border-b border-zinc-200 px-4">
-		<div class="flex min-w-0 items-center gap-2.5">
-			<svg
-				class="h-5 w-5 shrink-0 text-zinc-900"
-				viewBox="0 0 20 20"
-				fill="none"
-				aria-hidden="true"
-			>
-				<rect x="2" y="3" width="9" height="3.2" rx="1" fill="currentColor" />
-				<rect x="6" y="8.4" width="10" height="3.2" rx="1" fill="#0f766e" />
-				<rect x="9" y="13.8" width="9" height="3.2" rx="1" fill="currentColor" opacity="0.45" />
-			</svg>
-			<span class="truncate text-[15px] font-bold tracking-tight text-zinc-950">Simple Gantt</span>
-		</div>
+	<div
+		class="flex h-14 shrink-0 items-center justify-between gap-1 border-b border-zinc-200 px-2.5"
+	>
+		{#if currentWorkspace && onSelectWorkspace && onRemoveVisitedWorkspace && onOpenWorkspaceSettings && onOpenCreateWorkspace}
+			<WorkspaceSwitcher
+				{currentWorkspace}
+				isSwitching={isSwitchingWorkspace}
+				{visitedWorkspaces}
+				onSelectWorkspace={(workspaceId) => {
+					onSelectWorkspace(workspaceId);
+					onCloseMobile();
+				}}
+				{onRemoveVisitedWorkspace}
+				onOpenWorkspaceSettings={() => {
+					onOpenWorkspaceSettings();
+					onCloseMobile();
+				}}
+				onOpenCreateWorkspace={() => {
+					onOpenCreateWorkspace();
+					onCloseMobile();
+				}}
+			/>
+		{:else}
+			<div class="flex min-w-0 items-center gap-2.5 px-1.5">
+				<svg
+					class="h-5 w-5 shrink-0 text-zinc-900"
+					viewBox="0 0 20 20"
+					fill="none"
+					aria-hidden="true"
+				>
+					<rect x="2" y="3" width="9" height="3.2" rx="1" fill="currentColor" />
+					<rect x="6" y="8.4" width="10" height="3.2" rx="1" fill="#0f766e" />
+					<rect x="9" y="13.8" width="9" height="3.2" rx="1" fill="currentColor" opacity="0.45" />
+				</svg>
+				<span class="truncate text-[15px] font-bold tracking-tight text-zinc-950">Simple Gantt</span
+				>
+			</div>
+		{/if}
 
 		<div class="flex items-center gap-1">
 			<button

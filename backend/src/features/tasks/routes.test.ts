@@ -40,6 +40,14 @@ vi.mock('./usecases', () => ({
 	TaskOptimisticLockError: TaskOptimisticLockErrorMock
 }));
 
+vi.mock('../workspaces/repository', () => ({
+	findWorkspaceAuthById: vi.fn(async () => ({
+		id: 'ws-1',
+		passwordHash: null,
+		authVersion: 1
+	}))
+}));
+
 import { createApp } from '../../app';
 
 describe('task routes', () => {
@@ -48,7 +56,7 @@ describe('task routes', () => {
 	});
 
 	it('GET /api/tasks should return 400 when projectId is missing', async () => {
-		const response = await createApp().request('/api/tasks');
+		const response = await createApp().request('/api/workspaces/ws-1/tasks');
 		const body = await response.json();
 
 		expect(response.status).toBe(400);
@@ -75,7 +83,7 @@ describe('task routes', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/tasks?projectId=project-1');
+		const response = await createApp().request('/api/workspaces/ws-1/tasks?projectId=project-1');
 		const body = await response.json();
 
 		expect(response.status).toBe(200);
@@ -95,7 +103,7 @@ describe('task routes', () => {
 				assigneeIds: ['user-1']
 			}
 		]);
-		expect(listTasksUseCaseMock).toHaveBeenCalledWith('project-1');
+		expect(listTasksUseCaseMock).toHaveBeenCalledWith('ws-1', 'project-1');
 	});
 
 	it('POST /api/tasks should create task', async () => {
@@ -114,7 +122,7 @@ describe('task routes', () => {
 			predecessors: []
 		});
 
-		const response = await createApp().request('/api/tasks?projectId=project-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/tasks?projectId=project-1', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -149,7 +157,7 @@ describe('task routes', () => {
 	});
 
 	it('POST /api/tasks should return 400 for invalid payload', async () => {
-		const response = await createApp().request('/api/tasks?projectId=project-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/tasks?projectId=project-1', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -172,16 +180,19 @@ describe('task routes', () => {
 			)
 		);
 
-		const response = await createApp().request('/api/tasks/task-1?projectId=project-1', {
-			method: 'PATCH',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				title: '更新',
-				version: 1
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/task-1?projectId=project-1',
+			{
+				method: 'PATCH',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					title: '更新',
+					version: 1
+				})
+			}
+		);
 		const body = await response.json();
 
 		expect(response.status).toBe(409);
@@ -213,28 +224,31 @@ describe('task routes', () => {
 			]
 		});
 
-		const response = await createApp().request('/api/tasks/import?projectId=project-1', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				items: [
-					{
-						taskId: 'task-1',
-						title: '設計（更新）',
-						startDate: '2026-02-20',
-						endDate: '2026-02-21',
-						progress: 50,
-						assigneeIds: ['user-1'],
-						predecessorTaskIds: []
-					}
-				]
-			})
-		});
+		const response = await createApp().request(
+			'/api/workspaces/ws-1/tasks/import?projectId=project-1',
+			{
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					items: [
+						{
+							taskId: 'task-1',
+							title: '設計（更新）',
+							startDate: '2026-02-20',
+							endDate: '2026-02-21',
+							progress: 50,
+							assigneeIds: ['user-1'],
+							predecessorTaskIds: []
+						}
+					]
+				})
+			}
+		);
 
 		expect(response.status).toBe(200);
-		expect(importTasksUseCaseMock).toHaveBeenCalledWith('project-1', [
+		expect(importTasksUseCaseMock).toHaveBeenCalledWith('ws-1', 'project-1', [
 			{
 				taskId: 'task-1',
 				title: '設計（更新）',

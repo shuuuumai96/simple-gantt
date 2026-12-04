@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
 	createProjectUseCaseMock,
 	deleteProjectUseCaseMock,
+	findWorkspaceAuthByIdMock,
 	listProjectsUseCaseMock,
 	listProjectSummariesUseCaseMock,
 	ProjectModelValidationErrorMock,
@@ -16,6 +17,7 @@ const {
 	return {
 		createProjectUseCaseMock: vi.fn(),
 		deleteProjectUseCaseMock: vi.fn(),
+		findWorkspaceAuthByIdMock: vi.fn(),
 		listProjectsUseCaseMock: vi.fn(),
 		listProjectSummariesUseCaseMock: vi.fn(),
 		ProjectModelValidationErrorMock,
@@ -24,6 +26,10 @@ const {
 		updateProjectUseCaseMock: vi.fn()
 	};
 });
+
+vi.mock('../workspaces/repository', () => ({
+	findWorkspaceAuthById: findWorkspaceAuthByIdMock
+}));
 
 vi.mock('./usecases', () => ({
 	createProjectUseCase: createProjectUseCaseMock,
@@ -41,12 +47,17 @@ import { createApp } from '../../app';
 describe('project routes additional cases', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		findWorkspaceAuthByIdMock.mockResolvedValue({
+			id: 'ws-1',
+			passwordHash: null,
+			authVersion: 1
+		});
 	});
 
-	it('PATCH /api/projects/:id should return 404 when project does not exist', async () => {
+	it('PATCH /api/workspaces/:workspaceId/projects/:id should return 404 when project does not exist', async () => {
 		updateProjectUseCaseMock.mockResolvedValueOnce(null);
 
-		const response = await createApp().request('/api/projects/project-missing', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/project-missing', {
 			method: 'PATCH',
 			headers: {
 				'Content-Type': 'application/json'
@@ -61,7 +72,7 @@ describe('project routes additional cases', () => {
 		await expect(response.json()).resolves.toEqual({ error: 'project not found' });
 	});
 
-	it('PATCH /api/projects/:id should return the updated project', async () => {
+	it('PATCH /api/workspaces/:workspaceId/projects/:id should return the updated project', async () => {
 		updateProjectUseCaseMock.mockResolvedValueOnce({
 			id: 'project-1',
 			name: '更新後',
@@ -69,7 +80,7 @@ describe('project routes additional cases', () => {
 			updatedAt: new Date('2026-03-02T00:00:00.000Z')
 		});
 
-		const response = await createApp().request('/api/projects/project-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/project-1', {
 			method: 'PATCH',
 			headers: {
 				'Content-Type': 'application/json'
@@ -89,12 +100,12 @@ describe('project routes additional cases', () => {
 		});
 	});
 
-	it('PATCH /api/projects/:id should return 409 for optimistic lock errors', async () => {
+	it('PATCH /api/workspaces/:workspaceId/projects/:id should return 409 for optimistic lock errors', async () => {
 		updateProjectUseCaseMock.mockRejectedValueOnce(
 			new ProjectOptimisticLockErrorMock('project は他ユーザーによって更新されました。')
 		);
 
-		const response = await createApp().request('/api/projects/project-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/project-1', {
 			method: 'PATCH',
 			headers: {
 				'Content-Type': 'application/json'
@@ -111,12 +122,12 @@ describe('project routes additional cases', () => {
 		});
 	});
 
-	it('GET /api/projects should return 400 when listing fails with a validation error', async () => {
+	it('GET /api/workspaces/:workspaceId/projects should return 400 when listing fails with a validation error', async () => {
 		listProjectsUseCaseMock.mockRejectedValueOnce(
 			new ProjectModelValidationErrorMock('project list validation failed')
 		);
 
-		const response = await createApp().request('/api/projects');
+		const response = await createApp().request('/api/workspaces/ws-1/projects');
 
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
@@ -124,12 +135,12 @@ describe('project routes additional cases', () => {
 		});
 	});
 
-	it('GET /api/projects/summary should return 400 when listing fails with a validation error', async () => {
+	it('GET /api/workspaces/:workspaceId/projects/summary should return 400 when listing fails with a validation error', async () => {
 		listProjectSummariesUseCaseMock.mockRejectedValueOnce(
 			new ProjectModelValidationErrorMock('project summary validation failed')
 		);
 
-		const response = await createApp().request('/api/projects/summary');
+		const response = await createApp().request('/api/workspaces/ws-1/projects/summary');
 
 		expect(response.status).toBe(400);
 		await expect(response.json()).resolves.toEqual({
@@ -137,12 +148,12 @@ describe('project routes additional cases', () => {
 		});
 	});
 
-	it('POST /api/projects should return 400 when creation fails with a validation error', async () => {
+	it('POST /api/workspaces/:workspaceId/projects should return 400 when creation fails with a validation error', async () => {
 		createProjectUseCaseMock.mockRejectedValueOnce(
 			new ProjectModelValidationErrorMock('project creation validation failed')
 		);
 
-		const response = await createApp().request('/api/projects', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -158,21 +169,21 @@ describe('project routes additional cases', () => {
 		});
 	});
 
-	it('DELETE /api/projects/:id should delete a project', async () => {
+	it('DELETE /api/workspaces/:workspaceId/projects/:id should delete a project', async () => {
 		deleteProjectUseCaseMock.mockResolvedValueOnce(true);
 
-		const response = await createApp().request('/api/projects/project-1', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/project-1', {
 			method: 'DELETE'
 		});
 
 		expect(response.status).toBe(204);
-		expect(deleteProjectUseCaseMock).toHaveBeenCalledWith('project-1');
+		expect(deleteProjectUseCaseMock).toHaveBeenCalledWith('ws-1', 'project-1');
 	});
 
-	it('DELETE /api/projects/:id should return 404 when project does not exist', async () => {
+	it('DELETE /api/workspaces/:workspaceId/projects/:id should return 404 when project does not exist', async () => {
 		deleteProjectUseCaseMock.mockResolvedValueOnce(false);
 
-		const response = await createApp().request('/api/projects/project-missing', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/project-missing', {
 			method: 'DELETE'
 		});
 
@@ -180,7 +191,7 @@ describe('project routes additional cases', () => {
 		await expect(response.json()).resolves.toEqual({ error: 'project not found' });
 	});
 
-	it('POST /api/projects/reorder should return reordered projects', async () => {
+	it('POST /api/workspaces/:workspaceId/projects/reorder should return reordered projects', async () => {
 		reorderProjectsUseCaseMock.mockResolvedValueOnce([
 			{
 				id: 'project-2',
@@ -196,7 +207,7 @@ describe('project routes additional cases', () => {
 			}
 		]);
 
-		const response = await createApp().request('/api/projects/reorder', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/reorder', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'
@@ -207,7 +218,7 @@ describe('project routes additional cases', () => {
 		});
 
 		expect(response.status).toBe(200);
-		expect(reorderProjectsUseCaseMock).toHaveBeenCalledWith(['project-2', 'project-1']);
+		expect(reorderProjectsUseCaseMock).toHaveBeenCalledWith('ws-1', ['project-2', 'project-1']);
 		await expect(response.json()).resolves.toEqual([
 			{
 				id: 'project-2',
@@ -224,12 +235,12 @@ describe('project routes additional cases', () => {
 		]);
 	});
 
-	it('POST /api/projects/reorder should return 400 for validation errors', async () => {
+	it('POST /api/workspaces/:workspaceId/projects/reorder should return 400 for validation errors', async () => {
 		reorderProjectsUseCaseMock.mockRejectedValueOnce(
 			new ProjectModelValidationErrorMock('ids の並び順が不正です。')
 		);
 
-		const response = await createApp().request('/api/projects/reorder', {
+		const response = await createApp().request('/api/workspaces/ws-1/projects/reorder', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json'

@@ -132,7 +132,7 @@ describe('tasks usecases additional coverage', () => {
 		listProjectTaskScheduleNodesMock.mockResolvedValueOnce([]);
 
 		await expect(
-			createTaskUseCase('project-1', {
+			createTaskUseCase('ws-1', 'project-1', {
 				title: '新規',
 				note: '',
 				startDate: '2026-03-01',
@@ -166,7 +166,7 @@ describe('tasks usecases additional coverage', () => {
 			})
 		);
 
-		await createTaskUseCase('project-1', {
+		await createTaskUseCase('ws-1', 'project-1', {
 			title: '新規',
 			note: '',
 			startDate: '2026-03-01',
@@ -197,7 +197,7 @@ describe('tasks usecases additional coverage', () => {
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				startDate: '2026-03-03',
 				endDate: '2026-03-02',
 				version: 1
@@ -210,7 +210,7 @@ describe('tasks usecases additional coverage', () => {
 		findTaskByIdInProjectMock.mockResolvedValueOnce(null);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-missing', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-missing', {
 				title: '更新',
 				version: 1
 			})
@@ -223,7 +223,7 @@ describe('tasks usecases additional coverage', () => {
 		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				assigneeIds: ['user-outside'],
 				version: 1
 			})
@@ -235,7 +235,7 @@ describe('tasks usecases additional coverage', () => {
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture());
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				predecessorTaskIds: ['task-1'],
 				version: 1
 			})
@@ -250,7 +250,7 @@ describe('tasks usecases additional coverage', () => {
 		]);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				predecessorTaskIds: ['task-missing'],
 				version: 1
 			})
@@ -277,7 +277,7 @@ describe('tasks usecases additional coverage', () => {
 		]);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				predecessorTaskIds: ['task-3'],
 				startDate: '2026-03-07',
 				endDate: '2026-03-08',
@@ -295,7 +295,7 @@ describe('tasks usecases additional coverage', () => {
 		]);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				predecessorTaskIds: ['task-0'],
 				version: 1
 			})
@@ -319,7 +319,7 @@ describe('tasks usecases additional coverage', () => {
 			})
 		);
 
-		await updateTaskUseCase('project-1', 'task-1', {
+		await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			startDate: '2026-03-05',
 			endDate: '2026-03-06',
 			progress: 80,
@@ -355,7 +355,7 @@ describe('tasks usecases additional coverage', () => {
 			})
 		);
 
-		await updateTaskUseCase('project-1', 'task-1', {
+		await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			note: '更新メモ',
 			version: 1
 		});
@@ -378,7 +378,7 @@ describe('tasks usecases additional coverage', () => {
 		findTaskByIdInProjectMock.mockResolvedValueOnce(existing);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				assigneeIds: ['user-1', 'user-2'],
 				version: 1
 			})
@@ -404,7 +404,7 @@ describe('tasks usecases additional coverage', () => {
 			})
 		);
 
-		await updateTaskUseCase('project-1', 'task-1', {
+		await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			assigneeIds: [],
 			version: 1
 		});
@@ -424,7 +424,7 @@ describe('tasks usecases additional coverage', () => {
 		updateTaskWhereVersionMock.mockResolvedValueOnce(0);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				title: '更新',
 				predecessorTaskIds: ['task-2'],
 				version: 1
@@ -433,12 +433,14 @@ describe('tasks usecases additional coverage', () => {
 	});
 
 	it('importTasksUseCase should reject empty items, missing predecessors, and FS violations', async () => {
-		await expect(importTasksUseCase('project-1', [])).rejects.toThrow(TaskModelValidationError);
+		await expect(importTasksUseCase('ws-1', 'project-1', [])).rejects.toThrow(
+			TaskModelValidationError
+		);
 
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		listTasksByProjectIdMock.mockResolvedValueOnce([]);
 		await expect(
-			importTasksUseCase('project-1', [
+			importTasksUseCase('ws-1', 'project-1', [
 				{
 					taskId: null,
 					title: '欠損先行',
@@ -463,7 +465,7 @@ describe('tasks usecases additional coverage', () => {
 			})
 		]);
 		await expect(
-			importTasksUseCase('project-1', [
+			importTasksUseCase('ws-1', 'project-1', [
 				{
 					taskId: null,
 					title: 'FS違反',
@@ -482,13 +484,13 @@ describe('tasks usecases additional coverage', () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		deleteTaskByIdInProjectMock.mockResolvedValueOnce(0);
 
-		await expect(deleteTaskUseCase('project-1', 'task-1')).resolves.toBe(false);
+		await expect(deleteTaskUseCase('ws-1', 'project-1', 'task-1')).resolves.toBe(false);
 	});
 
 	it('reorderTasksUseCase should reject when project does not exist', async () => {
 		findProjectByIdMock.mockResolvedValueOnce(null);
 
-		await expect(reorderTasksUseCase('project-missing', ['task-1'])).rejects.toThrow(
+		await expect(reorderTasksUseCase('ws-1', 'project-missing', ['task-1'])).rejects.toThrow(
 			ProjectNotFoundError
 		);
 	});
@@ -497,7 +499,7 @@ describe('tasks usecases additional coverage', () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		listTaskSortOrdersByProjectIdMock.mockResolvedValueOnce([{ id: 'task-1', sortOrder: 0 }]);
 
-		await expect(reorderTasksUseCase('project-1', ['task-2'])).rejects.toThrow(
+		await expect(reorderTasksUseCase('ws-1', 'project-1', ['task-2'])).rejects.toThrow(
 			TaskModelValidationError
 		);
 	});

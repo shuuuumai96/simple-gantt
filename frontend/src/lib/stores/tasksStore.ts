@@ -97,6 +97,41 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 	let currentTasks: Task[] = [];
 	let currentProjects: Project[] = [];
 	let currentUsers: User[] = [];
+	const tasksCacheByProjectId = new Map<string, Task[]>();
+
+	function reset(): void {
+		latestLoadRequestId += 1;
+		tasksCacheByProjectId.clear();
+		currentTasks = [];
+		currentProjects = [];
+		currentUsers = [];
+		set([]);
+		projectsState.set([]);
+		usersState.set([]);
+	}
+
+	function hydrate(snapshot: {
+		projectId: string;
+		projects: Project[];
+		users: User[];
+		tasks: Task[];
+	}): void {
+		latestLoadRequestId += 1;
+		tasksCacheByProjectId.clear();
+		if (snapshot.projectId) {
+			tasksCacheByProjectId.set(snapshot.projectId, snapshot.tasks);
+		}
+		currentProjects = snapshot.projects;
+		currentUsers = snapshot.users;
+		currentTasks = snapshot.tasks;
+		projectsState.set(snapshot.projects);
+		usersState.set(snapshot.users);
+		set(snapshot.tasks);
+	}
+
+	function hasCachedTasks(projectId: string): boolean {
+		return tasksCacheByProjectId.has(projectId);
+	}
 
 	function updateTasks(nextTasks: Task[]): void {
 		if (areTasksEqual(currentTasks, nextTasks)) {
@@ -144,6 +179,7 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		if (requestId !== latestLoadRequestId) {
 			return tasks;
 		}
+		tasksCacheByProjectId.set(projectId, tasks);
 		updateTasks(tasks);
 		updateProjects(projects);
 		updateUsers(users);
@@ -152,6 +188,10 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 
 	async function load(projectId: string): Promise<Task[]> {
 		const requestId = ++latestLoadRequestId;
+		const cachedTasks = tasksCacheByProjectId.get(projectId);
+		if (cachedTasks) {
+			updateTasks(cachedTasks);
+		}
 		const [tasks, users, projects] = await Promise.all([
 			repo.list(projectId),
 			repo.listUsers(),
@@ -160,6 +200,7 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		if (requestId !== latestLoadRequestId) {
 			return tasks;
 		}
+		tasksCacheByProjectId.set(projectId, tasks);
 		updateTasks(tasks);
 		updateProjects(projects);
 		updateUsers(users);
@@ -174,6 +215,9 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		users: {
 			subscribe: usersState.subscribe
 		} satisfies Readable<User[]>,
+		reset,
+		hydrate,
+		hasCachedTasks,
 		loadProjects,
 		loadUsers,
 		refresh,
@@ -194,11 +238,13 @@ export function createTasksStore(repo: TasksRepo = tasksRepo) {
 		},
 		async reorder(projectId: string, ids: string[]): Promise<Task[]> {
 			const reordered = await repo.reorder(projectId, ids);
+			tasksCacheByProjectId.set(projectId, reordered);
 			updateTasks(reordered);
 			return reordered;
 		},
 		async importTasks(projectId: string, items: ImportTaskItem[]): Promise<ImportTasksResult> {
 			const result = await repo.importTasks(projectId, items);
+			tasksCacheByProjectId.set(projectId, result.tasks);
 			updateTasks(result.tasks);
 			return result;
 		}

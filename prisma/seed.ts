@@ -30,20 +30,39 @@ async function main(): Promise<void> {
 	await prisma.task.deleteMany();
 	await prisma.project.deleteMany();
 	await prisma.user.deleteMany();
+	await prisma.workspace.deleteMany();
+
+	const defaultWorkspaceId = 'workspace-demo';
+	await prisma.workspace.create({
+		data: {
+			id: defaultWorkspaceId,
+			name: 'サンプルワークスペース'
+		}
+	});
 
 	await prisma.project.createMany({
 		data: [
-			{ id: 'project-default', name: 'Default Project', sortOrder: 0 },
-			{ id: 'project-mobile', name: 'Mobile App', sortOrder: 1 }
+			{
+				id: 'project-default',
+				workspaceId: defaultWorkspaceId,
+				name: 'Default Project',
+				sortOrder: 0
+			},
+			{
+				id: 'project-mobile',
+				workspaceId: defaultWorkspaceId,
+				name: 'Mobile App',
+				sortOrder: 1
+			}
 		]
 	});
 
 	await prisma.user.createMany({
 		data: [
-			{ id: 'user-ito', name: '伊藤', isArchived: false },
-			{ id: 'user-sato', name: '佐藤', isArchived: false },
-			{ id: 'user-yamada', name: '山田', isArchived: false },
-			{ id: 'user-suzuki', name: '鈴木', isArchived: false }
+			{ id: 'user-ito', workspaceId: defaultWorkspaceId, name: '伊藤', isArchived: false },
+			{ id: 'user-sato', workspaceId: defaultWorkspaceId, name: '佐藤', isArchived: false },
+			{ id: 'user-yamada', workspaceId: defaultWorkspaceId, name: '山田', isArchived: false },
+			{ id: 'user-suzuki', workspaceId: defaultWorkspaceId, name: '鈴木', isArchived: false }
 		]
 	});
 

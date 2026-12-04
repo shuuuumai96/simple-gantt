@@ -45,6 +45,7 @@ export function createApp(): Hono {
 				}
 				return origins[0] ?? '*';
 			},
+			credentials: true,
 			allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 			allowHeaders: ['Content-Type']
 		})

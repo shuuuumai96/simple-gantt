@@ -72,8 +72,11 @@ export type ImportTasksUseCaseResult = {
  * project が存在することを保証したうえで task 一覧を返す。
  * 存在しない project と「task が 0 件」を明確に区別するための入口。
  */
-export async function listTasksUseCase(projectId: string): Promise<TaskWithAssignees[]> {
-	await assertProjectExists(projectId);
+export async function listTasksUseCase(
+	workspaceId: string,
+	projectId: string
+): Promise<TaskWithAssignees[]> {
+	await assertProjectExists(workspaceId, projectId);
 	return listTasksByProjectId(projectId);
 }
 
@@ -82,12 +85,13 @@ export async function listTasksUseCase(projectId: string): Promise<TaskWithAssig
  * Finish-to-Start（先行タスク終了日の翌日以降開始）を検証する。
  */
 export async function createTaskUseCase(
+	workspaceId: string,
 	projectId: string,
 	payload: CreateTaskInput
 ): Promise<TaskWithAssignees> {
 	return prisma.$transaction(async (tx) => {
-		await assertProjectExists(projectId, tx);
-		await assertActiveAssignees(payload.assigneeIds, tx);
+		await assertProjectExists(workspaceId, projectId, tx);
+		await assertActiveAssignees(workspaceId, payload.assigneeIds, tx);
 
 		const predecessorTaskIds = [...new Set(payload.predecessorTaskIds)];
 		if (predecessorTaskIds.length > 0) {
@@ -134,12 +138,13 @@ export async function createTaskUseCase(
  * 1トランザクションで適用する。
  */
 export async function updateTaskUseCase(
+	workspaceId: string,
 	projectId: string,
 	taskId: string,
 	payload: UpdateTaskInput
 ): Promise<TaskWithAssignees | null> {
 	return prisma.$transaction(async (tx) => {
-		await assertProjectExists(projectId, tx);
+		await assertProjectExists(workspaceId, projectId, tx);
 
 		const existing = await findTaskByIdInProject(projectId, taskId, tx);
 		if (!existing) {
@@ -188,7 +193,7 @@ export async function updateTaskUseCase(
 		if (payload.assigneeIds !== undefined) {
 			const existingAssigneeSet = new Set(existingAssigneeIds);
 			const addedAssigneeIds = nextAssigneeIds.filter((userId) => !existingAssigneeSet.has(userId));
-			await assertActiveAssignees(addedAssigneeIds, tx);
+			await assertActiveAssignees(workspaceId, addedAssigneeIds, tx);
 		}
 
 		if (nextPredecessorIds.includes(taskId)) {
@@ -268,6 +273,7 @@ export async function updateTaskUseCase(
  * 先行タスク参照解決・DAG 循環検証・FS 制約・後続自動シフトを一括適用する。
  */
 export async function importTasksUseCase(
+	workspaceId: string,
 	projectId: string,
 	items: ImportTaskItem[]
 ): Promise<ImportTasksUseCaseResult> {
@@ -276,7 +282,7 @@ export async function importTasksUseCase(
 	}
 
 	return prisma.$transaction(async (tx) => {
-		await assertProjectExists(projectId, tx);
+		await assertProjectExists(workspaceId, projectId, tx);
 
 		const existingTasks = await listTasksByProjectId(projectId, tx);
 		const existingById = new Map(existingTasks.map((task) => [task.id, task]));
@@ -320,7 +326,7 @@ export async function importTasksUseCase(
 			};
 		});
 
-		await assertActiveAssignees([...addedAssigneeIdsToVerify], tx);
+		await assertActiveAssignees(workspaceId, [...addedAssigneeIdsToVerify], tx);
 
 		for (const operation of operations) {
 			const resolvedIds: string[] = [];
@@ -509,9 +515,13 @@ export async function importTasksUseCase(
  * task 削除を idempotent に扱い、カスケード削除された後続タスクの version を更新して
  * ポーリングクライアントや楽観ロックが依存解除を検知できるようにする。
  */
-export async function deleteTaskUseCase(projectId: string, taskId: string): Promise<boolean> {
+export async function deleteTaskUseCase(
+	workspaceId: string,
+	projectId: string,
+	taskId: string
+): Promise<boolean> {
 	return prisma.$transaction(async (tx) => {
-		await assertProjectExists(projectId, tx);
+		await assertProjectExists(workspaceId, projectId, tx);
 		const dependentTaskIds = await findDependentTaskIds(taskId, tx);
 		const deletedCount = await deleteTaskByIdInProject(projectId, taskId, tx);
 		if (deletedCount > 0 && dependentTaskIds.length > 0) {
@@ -526,11 +536,12 @@ export async function deleteTaskUseCase(projectId: string, taskId: string): Prom
  * sortOrder が変化した行のみを更新し、楽観ロック version や無関係行を変更しない。
  */
 export async function reorderTasksUseCase(
+	workspaceId: string,
 	projectId: string,
 	ids: string[]
 ): Promise<TaskWithAssignees[]> {
 	await prisma.$transaction(async (tx) => {
-		await assertProjectExists(projectId, tx);
+		await assertProjectExists(workspaceId, projectId, tx);
 
 		const currentTasks = await listTaskSortOrdersByProjectId(projectId, tx);
 		if (currentTasks.length !== ids.length) {
@@ -759,12 +770,16 @@ function isSameIdList(left: string[], right: string[]): boolean {
 /**
  * 新規割り当て userId がアーカイブされていない有効な user であることを検証する。
  */
-async function assertActiveAssignees(userIds: string[], db: DbClient = prisma): Promise<void> {
+async function assertActiveAssignees(
+	workspaceId: string,
+	userIds: string[],
+	db: DbClient = prisma
+): Promise<void> {
 	if (userIds.length === 0) {
 		return;
 	}
 
-	const count = await countActiveUsersByIds(userIds, db);
+	const count = await countActiveUsersByIds(workspaceId, userIds, db);
 	if (count !== userIds.length) {
 		throw new TaskModelValidationError(
 			'assigneeIds に存在しない、またはアーカイブ済みの user が含まれます。'
@@ -775,8 +790,12 @@ async function assertActiveAssignees(userIds: string[], db: DbClient = prisma): 
 /**
  * project を前提とする task ユースケースで、誤った projectId を早期に検出する。
  */
-async function assertProjectExists(projectId: string, db: DbClient = prisma): Promise<void> {
-	const project = await findProjectById(projectId, db);
+async function assertProjectExists(
+	workspaceId: string,
+	projectId: string,
+	db: DbClient = prisma
+): Promise<void> {
+	const project = await findProjectById(workspaceId, projectId, db);
 	if (!project) {
 		throw new ProjectNotFoundError(`project not found: ${projectId}`);
 	}

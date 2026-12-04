@@ -45,10 +45,11 @@ function requireProjectId(c: Context): string {
 }
 
 export async function listTasksController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = requireProjectId(c);
 
 	try {
-		const tasks = await listTasksUseCase(projectId);
+		const tasks = await listTasksUseCase(workspaceId, projectId);
 		return c.json(tasks.map(toApiTask));
 	} catch (error) {
 		handleTaskValidationError(error);
@@ -56,11 +57,12 @@ export async function listTasksController(c: Context) {
 }
 
 export async function createTaskController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = requireProjectId(c);
 	const payload = createTaskSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const created = await createTaskUseCase(projectId, payload);
+		const created = await createTaskUseCase(workspaceId, projectId, payload);
 		return c.json(toApiTask(created), HTTP_STATUS.CREATED);
 	} catch (error) {
 		handleTaskValidationError(error);
@@ -68,12 +70,13 @@ export async function createTaskController(c: Context) {
 }
 
 export async function updateTaskController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = requireProjectId(c);
 	const taskId = c.req.param('id');
 	const payload = updateTaskSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const updated = await updateTaskUseCase(projectId, taskId, payload);
+		const updated = await updateTaskUseCase(workspaceId, projectId, taskId, payload);
 
 		if (!updated) {
 			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'task not found' });
@@ -86,11 +89,12 @@ export async function updateTaskController(c: Context) {
 }
 
 export async function deleteTaskController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = requireProjectId(c);
 	const taskId = c.req.param('id');
 
 	try {
-		const deleted = await deleteTaskUseCase(projectId, taskId);
+		const deleted = await deleteTaskUseCase(workspaceId, projectId, taskId);
 
 		if (!deleted) {
 			throw new HTTPException(HTTP_STATUS.NOT_FOUND, { message: 'task not found' });
@@ -103,11 +107,12 @@ export async function deleteTaskController(c: Context) {
 }
 
 export async function reorderTasksController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = requireProjectId(c);
 	const payload = reorderTasksSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const reordered = await reorderTasksUseCase(projectId, payload.ids);
+		const reordered = await reorderTasksUseCase(workspaceId, projectId, payload.ids);
 		return c.json(reordered.map(toApiTask));
 	} catch (error) {
 		handleTaskValidationError(error);
@@ -115,11 +120,12 @@ export async function reorderTasksController(c: Context) {
 }
 
 export async function importTasksController(c: Context) {
+	const workspaceId = c.req.param('workspaceId');
 	const projectId = requireProjectId(c);
 	const payload = importTasksSchema.parse(await readJson(c.req.raw));
 
 	try {
-		const result = await importTasksUseCase(projectId, payload.items);
+		const result = await importTasksUseCase(workspaceId, projectId, payload.items);
 		return c.json({
 			importedCount: result.importedCount,
 			createdCount: result.createdCount,

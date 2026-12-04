@@ -77,6 +77,7 @@ Prisma の設定はリポジトリ直下の `prisma.config.ts`、スキーマは
 
 `shared/src/tasks.ts` に共通スキーマと型をまとめています。frontend / backend の両方から `@simple-gantt/shared/tasks` を import して利用します。
 
+- ワークスペース: `Workspace`, `WorkspaceMeta`, `CreateWorkspaceInput`, `UpdateWorkspaceInput`, `UnlockWorkspaceInput`, `workspaceSchema`, `workspaceMetaSchema`, `createWorkspaceSchema`, `updateWorkspaceSchema`, `unlockWorkspaceSchema`
 - タスク: `Task`, `CreateTaskInput`, `UpdateTaskInput`, `ImportTaskItem`, `ImportTasksResult`, `createTaskSchema`, `updateTaskSchema`, `reorderTasksSchema`, `importTasksSchema`
 - プロジェクト: `Project`, `ProjectSummary`, `CreateProjectInput`, `UpdateProjectInput`, `createProjectSchema`, `updateProjectSchema`, `reorderProjectsSchema`
 - ユーザー: `User`, `UserSummary`, `CreateUserInput`, `UpdateUserInput`, `createUserSchema`, `updateUserSchema`

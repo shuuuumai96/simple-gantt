@@ -137,7 +137,9 @@ describe('tasks usecases', () => {
 	it('listTasksUseCase should reject when project does not exist', async () => {
 		findProjectByIdMock.mockResolvedValueOnce(null);
 
-		await expect(listTasksUseCase('project-missing')).rejects.toBeInstanceOf(ProjectNotFoundError);
+		await expect(listTasksUseCase('ws-1', 'project-missing')).rejects.toBeInstanceOf(
+			ProjectNotFoundError
+		);
 		expect(listTasksByProjectIdMock).not.toHaveBeenCalled();
 	});
 
@@ -146,7 +148,7 @@ describe('tasks usecases', () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		listTasksByProjectIdMock.mockResolvedValueOnce(rows);
 
-		await expect(listTasksUseCase('project-1')).resolves.toEqual(rows);
+		await expect(listTasksUseCase('ws-1', 'project-1')).resolves.toEqual(rows);
 		expect(listTasksByProjectIdMock).toHaveBeenCalledWith('project-1');
 	});
 
@@ -175,7 +177,7 @@ describe('tasks usecases', () => {
 			})
 		);
 
-		const actual = await createTaskUseCase('project-1', {
+		const actual = await createTaskUseCase('ws-1', 'project-1', {
 			title: '新規',
 			note: '',
 			startDate: '2026-02-20',
@@ -218,7 +220,7 @@ describe('tasks usecases', () => {
 		]);
 
 		await expect(
-			createTaskUseCase('project-1', {
+			createTaskUseCase('ws-1', 'project-1', {
 				title: '新規',
 				note: '',
 				startDate: '2026-02-20',
@@ -235,7 +237,7 @@ describe('tasks usecases', () => {
 		countActiveUsersByIdsMock.mockResolvedValueOnce(0);
 
 		await expect(
-			createTaskUseCase('project-1', {
+			createTaskUseCase('ws-1', 'project-1', {
 				title: '新規',
 				note: '',
 				startDate: '2026-02-20',
@@ -252,7 +254,7 @@ describe('tasks usecases', () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		findTaskByIdInProjectMock.mockResolvedValueOnce(existing);
 
-		const actual = await updateTaskUseCase('project-1', 'task-1', {
+		const actual = await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			title: '既存タスク',
 			version: 1
 		});
@@ -272,7 +274,7 @@ describe('tasks usecases', () => {
 		updateTaskWhereVersionMock.mockResolvedValueOnce(0);
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				title: '更新後タスク',
 				version: 2
 			})
@@ -284,7 +286,7 @@ describe('tasks usecases', () => {
 		findTaskByIdInProjectMock.mockResolvedValueOnce(createTaskFixture({ version: 2 }));
 
 		await expect(
-			updateTaskUseCase('project-1', 'task-1', {
+			updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 				title: '更新後タスク',
 				version: 1
 			})
@@ -310,13 +312,13 @@ describe('tasks usecases', () => {
 		updateTaskWhereVersionMock.mockResolvedValueOnce(1);
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(updated);
 
-		const actual = await updateTaskUseCase('project-1', 'task-1', {
+		const actual = await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			title: 'アーカイブ担当者維持',
 			assigneeIds: ['user-archived', 'user-active-member'],
 			version: 1
 		});
 
-		expect(countActiveUsersByIdsMock).toHaveBeenCalledWith(['user-active-member'], txMock);
+		expect(countActiveUsersByIdsMock).toHaveBeenCalledWith('ws-1', ['user-active-member'], txMock);
 		expect(actual).toEqual(updated);
 	});
 
@@ -358,7 +360,7 @@ describe('tasks usecases', () => {
 		updateTaskWhereVersionMock.mockResolvedValueOnce(1);
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(updated);
 
-		await updateTaskUseCase('project-1', 'task-1', {
+		await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			startDate: '2026-02-23',
 			endDate: '2026-02-24',
 			version: 1
@@ -396,7 +398,7 @@ describe('tasks usecases', () => {
 		updateTaskWhereVersionMock.mockResolvedValueOnce(1);
 		findTaskByIdOrThrowMock.mockResolvedValueOnce(updated);
 
-		const actual = await updateTaskUseCase('project-1', 'task-1', {
+		const actual = await updateTaskUseCase('ws-1', 'project-1', 'task-1', {
 			assigneeIds: ['user-2'],
 			predecessorTaskIds: ['task-0'],
 			version: 1
@@ -453,7 +455,7 @@ describe('tasks usecases', () => {
 		countActiveUsersByIdsMock.mockResolvedValueOnce(1);
 		nextTaskSortOrderMock.mockResolvedValueOnce(2);
 
-		const actual = await importTasksUseCase('project-1', [
+		const actual = await importTasksUseCase('ws-1', 'project-1', [
 			{
 				taskId: 'task-existing-1',
 				title: '既存設計（延長）',
@@ -476,7 +478,7 @@ describe('tasks usecases', () => {
 			}
 		]);
 
-		expect(countActiveUsersByIdsMock).toHaveBeenCalledWith(['user-active'], txMock);
+		expect(countActiveUsersByIdsMock).toHaveBeenCalledWith('ws-1', ['user-active'], txMock);
 		expect(updateTaskForImportMock).toHaveBeenCalledWith(
 			{
 				taskId: 'task-existing-1',
@@ -550,7 +552,7 @@ describe('tasks usecases', () => {
 			.mockResolvedValueOnce([existingIdentical]);
 		nextTaskSortOrderMock.mockResolvedValueOnce(1);
 
-		const actual = await importTasksUseCase('project-1', [
+		const actual = await importTasksUseCase('ws-1', 'project-1', [
 			{
 				taskId: 'task-same',
 				title: '変更なし',
@@ -611,7 +613,7 @@ describe('tasks usecases', () => {
 		listTasksByProjectIdMock.mockResolvedValueOnce([existingA, existingB]);
 
 		await expect(
-			importTasksUseCase('project-1', [
+			importTasksUseCase('ws-1', 'project-1', [
 				{
 					taskId: 'task-a',
 					title: '環状更新',
@@ -632,7 +634,7 @@ describe('tasks usecases', () => {
 		findProjectByIdMock.mockResolvedValueOnce({ id: 'project-1' });
 		deleteTaskByIdInProjectMock.mockResolvedValueOnce(0);
 
-		await expect(deleteTaskUseCase('project-1', 'task-missing')).resolves.toBe(false);
+		await expect(deleteTaskUseCase('ws-1', 'project-1', 'task-missing')).resolves.toBe(false);
 		expect(bumpTaskVersionsMock).not.toHaveBeenCalled();
 	});
 
@@ -641,7 +643,7 @@ describe('tasks usecases', () => {
 		findDependentTaskIdsMock.mockResolvedValueOnce(['task-2']);
 		deleteTaskByIdInProjectMock.mockResolvedValueOnce(1);
 
-		await expect(deleteTaskUseCase('project-1', 'task-1')).resolves.toBe(true);
+		await expect(deleteTaskUseCase('ws-1', 'project-1', 'task-1')).resolves.toBe(true);
 		expect(deleteTaskByIdInProjectMock).toHaveBeenCalledWith('project-1', 'task-1', txMock);
 		expect(bumpTaskVersionsMock).toHaveBeenCalledWith(['task-2'], txMock);
 	});
@@ -653,7 +655,7 @@ describe('tasks usecases', () => {
 			{ id: 'task-2', sortOrder: 1 }
 		]);
 
-		await expect(reorderTasksUseCase('project-1', ['task-1'])).rejects.toBeInstanceOf(
+		await expect(reorderTasksUseCase('ws-1', 'project-1', ['task-1'])).rejects.toBeInstanceOf(
 			TaskModelValidationError
 		);
 		expect(updateTaskSortOrderMock).not.toHaveBeenCalled();
@@ -672,7 +674,7 @@ describe('tasks usecases', () => {
 			createTaskFixture({ id: 'task-3', sortOrder: 2 })
 		]);
 
-		const actual = await reorderTasksUseCase('project-1', ['task-2', 'task-1', 'task-3']);
+		const actual = await reorderTasksUseCase('ws-1', 'project-1', ['task-2', 'task-1', 'task-3']);
 
 		expect(updateTaskSortOrderMock).toHaveBeenCalledTimes(2);
 		expect(updateTaskSortOrderMock).toHaveBeenNthCalledWith(1, 'task-2', 0, txMock);
