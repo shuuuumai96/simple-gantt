@@ -29,7 +29,10 @@
 				Boolean((window.history.state as { forceNew?: boolean } | null)?.forceNew));
 		const lastWorkspaceId = getLastVisitedWorkspaceId();
 		if (!forceNew && lastWorkspaceId) {
-			void goto(resolve(`/w/${encodeURIComponent(lastWorkspaceId)}`), { replaceState: true });
+			const target = resolve(`/w/${encodeURIComponent(lastWorkspaceId)}`);
+			void goto(target, { replaceState: true }).catch(() => {
+				window.location.replace(target);
+			});
 			return;
 		}
 		isCheckingRedirect = false;
